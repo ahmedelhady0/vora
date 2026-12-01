@@ -34,6 +34,7 @@ service cloud.firestore {
     // ---- orders: anyone can place one, only admin can read/manage -----------
     match /orders/{doc} {
       allow create: if request.resource.data.keys().hasAll(['cart', 'customerName', 'customerPhone', 'customerAddress'])
+                    && request.resource.data.get('paymentStatus', 'cod') in ['awaiting', 'cod']
                     && request.resource.data.cart is list
                     && request.resource.data.cart.size() > 0
                     && request.resource.data.cart.size() < 100;
@@ -45,9 +46,17 @@ service cloud.firestore {
       allow get: if true;
       allow list: if isAdmin();
       allow create: if !exists(/databases/$(database)/documents/orderStatus/$(orderId))
-                    && request.resource.data.keys().hasOnly(['orderId', 'status', 'trackingId', 'total', 'items', 'itemDetails', 'orderDate', 'customerName', 'updatedAt'])
-                    && request.resource.data.orderId == orderId;
-      allow update, delete: if isAdmin();
+                    && request.resource.data.keys().hasOnly(['orderId', 'status', 'trackingId', 'total', 'items', 'itemDetails', 'orderDate', 'customerName', 'updatedAt', 'paymentMethod', 'paymentStatus'])
+                    && request.resource.data.orderId == orderId
+                    && request.resource.data.get('paymentStatus', 'cod') in ['awaiting', 'cod'];
+      // the customer may only attach a payment receipt (Cloudinary image) while payment is pending
+      allow update: if isAdmin() || (
+                      resource.data.get('paymentStatus', '') in ['awaiting', 'rejected']
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['receiptUrl', 'receiptAt', 'paymentStatus', 'updatedAt'])
+                      && request.resource.data.paymentStatus == 'review'
+                      && request.resource.data.receiptUrl is string
+                      && request.resource.data.receiptUrl.matches('https://res[.]cloudinary[.]com/.*'));
+      allow delete: if isAdmin();
     }
 
     // ---- users: each user owns their doc but can't promote themselves -------

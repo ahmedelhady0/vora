@@ -145,7 +145,7 @@
                 <div class="table-wrap">
                     <table class="table">
                         <thead>
-                            <tr><th>رقم الطلب</th><th>التاريخ</th><th>العميل</th><th>المحافظة</th><th>الدفع</th><th>الإجمالي</th><th>الحالة</th><th></th></tr>
+                            <tr><th>رقم الطلب</th><th>التاريخ</th><th>العميل</th><th>المحافظة</th><th>الدفع</th><th>الإجمالي</th><th>حالة الطلب</th><th></th></tr>
                         </thead>
                         <tbody id="ordersTable"></tbody>
                     </table>
@@ -208,7 +208,7 @@
                     <a href="#s-banners">البانرات</a>
                     <a href="#s-brands">الماركات</a>
                     <a href="#s-contact">التواصل</a>
-                    <a href="#s-payment">الدفع</a>
+                    <a href="#s-payment">الدفع الإلكتروني</a>
                     <a href="#s-shipping">الشحن</a>
                     <a href="#s-cod">الدفع عند الاستلام</a>
                     <a href="#s-coupons">الكوبونات</a>
@@ -261,11 +261,26 @@
                     </div>
 
                     <div class="card" id="s-payment">
-                        <div class="card-head"><h3>الدفع (InstaPay)</h3></div>
-                        <div class="form-grid">
-                            <label class="field"><span>اسم الحساب</span><input id="set_instaName" type="text" placeholder="Vora Perfumes"></label>
-                            <label class="field"><span>الرقم</span><input id="set_instaNumber" type="text" dir="ltr" placeholder="01XXXXXXXXX"></label>
-                            <label class="field span-2"><span>ملاحظات</span><input id="set_instaNote" type="text" placeholder="يرجى إرسال إيصال الدفع على الواتساب"></label>
+                        <div class="card-head"><h3>الدفع الإلكتروني</h3></div>
+                        <p class="muted small" style="margin:-8px 0 14px">البيانات دي بتظهر للعميل في صفحة الدفع بعد ما يأكد الطلب، مع زرار نسخ لكل واحدة.</p>
+                        <div class="sub-card">
+                            <div class="sub-card-head">InstaPay</div>
+                            <div class="form-grid">
+                                <label class="field span-2"><span>رابط الدفع من تطبيق InstaPay <small class="muted">(مهم — بيفتح التطبيق على حسابك مباشرة)</small></span>
+                                    <input id="set_instapayLink" type="text" dir="ltr" placeholder="https://ipn.eg/S/yourname/instapay/XXXXXX">
+                                    <small class="muted" id="instapayLinkHint">من التطبيق: اضغط على QR/مشاركة الحساب ← شارك الرابط ← انسخه هنا.</small>
+                                </label>
+                                <label class="field"><span>عنوان InstaPay (IPA)</span><input id="set_instaName" type="text" dir="ltr" placeholder="vora@instapay"></label>
+                                <label class="field"><span>رقم الموبايل المسجل</span><input id="set_instaNumber" type="text" dir="ltr" placeholder="01XXXXXXXXX"></label>
+                                <label class="field span-2"><span>ملاحظة تظهر للعميل</span><input id="set_instaNote" type="text" placeholder="مثال: اكتب رقم الطلب في ملاحظات التحويل"></label>
+                            </div>
+                        </div>
+                        <div class="sub-card" style="margin-top:12px">
+                            <div class="sub-card-head">فودافون كاش</div>
+                            <div class="form-grid">
+                                <label class="field"><span>رقم المحفظة</span><input id="set_vodafoneNumber" type="text" dir="ltr" placeholder="010XXXXXXXX"></label>
+                                <label class="field"><span>اسم صاحب المحفظة (اختياري)</span><input id="set_vodafoneName" type="text"></label>
+                            </div>
                         </div>
                     </div>
 

@@ -127,25 +127,29 @@ function updateTotals(subtotal, shipping) {
 }
 
 function loadInstapayInfo() {
+    // Explain the payment flow up-front: the full transfer details come on the next page
+    const ar = getLang() === 'ar';
     const settings = JSON.parse(localStorage.getItem('vora_settings')) || {};
-    const el = document.getElementById('instapayDisplay');
-    if (settings.instaName) {
-        const wa = settings.whatsapp || (settings.instaNumber || '').replace(/^0/, '20') || '201000000000';
-        const msg = encodeURIComponent(t('checkoutInstapayNoteWhatsapp'));
-        el.innerHTML = `${escapeHTML(settings.instaName)}<br><span dir="ltr" class="text-blue-600">${escapeHTML(settings.instaNumber || '')}</span>`;
-        const link = document.getElementById('instapayWhatsappLink') || document.createElement('a');
-        if (!link.id) {
-            link.id = 'instapayWhatsappLink';
-            link.target = '_blank';
-            link.className = 'inline-flex items-center gap-1.5 mt-2 px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white text-xs font-semibold rounded-lg transition w-fit';
-            link.innerHTML = `<svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg> <span data-i18n="checkoutInstapaySendWhatsapp"></span>`;
-            link.href = `https://wa.me/${wa}?text=${msg}`;
-            el.parentNode.appendChild(link);
-        } else {
-            link.href = `https://wa.me/${wa}?text=${msg}`;
-        }
-    } else {
-        el.textContent = t('checkoutInstapayRequired');
+    const box = document.getElementById('instapayContainer');
+    if (!box) return;
+    const steps = ar
+        ? ['اضغط "تأكيد الطلب" تحت', 'هتظهرلك صفحة فيها المبلغ وزرار يفتح InstaPay على حسابنا مباشرة', 'حوّل وارفع سكرين شوت الإيصال — وإحنا نأكد طلبك']
+        : ['Tap "Confirm order" below', 'You\'ll get a page with the amount and a button that opens InstaPay on our account', 'Transfer, upload a screenshot of the receipt — we confirm your order'];
+    box.className = 'hidden p-4 rounded-lg border';
+    box.style.background = 'var(--bg-warm)';
+    box.style.borderColor = 'var(--border)';
+    box.innerHTML = `
+        <p class="font-bold text-stone-900 mb-2 text-sm">${ar ? 'إزاي الدفع بـ InstaPay؟' : 'How InstaPay payment works'}</p>
+        <ol class="space-y-1.5 text-sm text-stone-700">${steps.map((s, i) => `<li class="flex gap-2"><span class="w-5 h-5 rounded-full text-white text-[11px] font-bold flex items-center justify-center flex-shrink-0" style="background:var(--primary)">${i + 1}</span><span>${s}</span></li>`).join('')}</ol>
+        ${settings.instaName || settings.instaNumber ? `<p class="text-xs text-stone-500 mt-3">${ar ? 'الحساب' : 'Account'}: <b dir="ltr">${escapeHTML(settings.instaName || '')} ${escapeHTML(settings.instaNumber || '')}</b></p>` : ''}`;
+    if (!document.querySelector('input[name="paymentMethod"][value="instapay"]')?.checked) box.classList.add('hidden');
+    else box.classList.remove('hidden');
+    const vfNote = document.querySelector('#vodafoneContainer [data-i18n="checkoutVodafoneNote"]');
+    if (vfNote) {
+        vfNote.removeAttribute('data-i18n');
+        vfNote.textContent = ar
+            ? 'اكتب رقم المحفظة اللي هتحوّل منه. بعد تأكيد الطلب هيظهرلك رقمنا والمبلغ، وترفع صورة الإيصال.'
+            : 'Enter the wallet number you\'ll pay from. After confirming you\'ll see our number and the amount, then upload the receipt.';
     }
 }
 
@@ -196,8 +200,21 @@ function updateTotalsWithDiscount() {
     localStorage.setItem('vora_cart_total', subtotal);
 }
 
+function updateSubmitLabel() {
+    const m = document.querySelector('input[name="paymentMethod"]:checked')?.value;
+    const btn = document.getElementById('submitBtn');
+    if (!btn) return;
+    if (!btn.dataset.defaultHtml) btn.dataset.defaultHtml = btn.innerHTML;
+    if (m === 'instapay' || m === 'vodafone') {
+        btn.textContent = getLang() === 'ar' ? 'تأكيد الطلب والانتقال للدفع ←' : 'Confirm & continue to payment →';
+    } else {
+        btn.innerHTML = btn.dataset.defaultHtml;
+    }
+}
+
 function setupPaymentMethodListeners() {
     document.querySelectorAll('input[name="paymentMethod"]').forEach(radio => {
+        radio.addEventListener('change', updateSubmitLabel);
         radio.addEventListener('change', function() {
             document.getElementById('cardContainer').classList.toggle('hidden', this.value !== 'card');
             document.getElementById('vodafoneContainer').classList.toggle('hidden', this.value !== 'vodafone');
@@ -266,8 +283,13 @@ window.submitOrder = async function() {
             return;
         }
         localStorage.removeItem('vora_cart');
-        showMessage(`✅ ${t('checkoutSuccess')}`);
-        setTimeout(() => { window.location.href = 'confirmation.html'; }, 1500);
+        const next = `confirmation.html?orderId=${encodeURIComponent(orderData.orderId)}`;
+        if (paymentMethod === 'instapay' || paymentMethod === 'vodafone') {
+            window.location.href = next; // straight to the payment page
+        } else {
+            showMessage(`✅ ${t('checkoutSuccess')}`);
+            setTimeout(() => { window.location.href = next; }, 1200);
+        }
     } catch (error) {
         console.error('Error:', error);
         showMessage(`❌ ${t('checkoutError')}`);

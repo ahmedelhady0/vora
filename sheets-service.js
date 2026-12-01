@@ -311,9 +311,19 @@ function slimCart(items) {
     }));
 }
 
+export const MANUAL_PAYMENTS = ['instapay', 'vodafone'];
+/** awaiting → review (receipt uploaded) → paid | rejected.  Cash on delivery = 'cod'. */
+export function paymentStatusOf(order) {
+    if (!order) return 'cod';
+    if (order.paymentStatus) return order.paymentStatus;
+    return MANUAL_PAYMENTS.includes(order.paymentMethod) ? 'awaiting' : 'cod';
+}
+
 function publicStatusFrom(order) {
     return cleanData({
         orderId: order.orderId, status: order.status || 'قيد المراجعة', trackingId: order.trackingId || '',
+        paymentMethod: order.paymentMethod || '', paymentStatus: paymentStatusOf(order),
+        receiptUrl: order.receiptUrl || undefined, receiptAt: order.receiptAt || undefined,
         total: Number(order.total) || 0, items: order.items || '', itemDetails: order.itemDetails || '',
         orderDate: order.orderDate || new Date().toISOString(), customerName: (order.customerName || '').split(' ')[0] || '',
         updatedAt: new Date().toISOString()
@@ -340,6 +350,7 @@ export async function placeOrder(orderData) {
         phone: orderData.customerPhone || '',
         address: orderData.customerAddress || '',
         status: orderData.status || 'قيد المراجعة',
+        paymentStatus: MANUAL_PAYMENTS.includes(orderData.paymentMethod) ? 'awaiting' : 'cod',
         orderDate: orderData.orderDate || new Date().toISOString(),
         createdAt: new Date().toISOString()
     });
@@ -358,8 +369,10 @@ export async function placeOrder(orderData) {
         try { await withTimeout(addDoc(collection(db, "orders"), order), 15000); }
         catch (e2) { return fail(e2); }
     }
-    // public, no-PII status document used by the tracking page (best effort)
-    setDoc(doc(db, 'orderStatus', orderId), publicStatusFrom(order)).catch(() => {});
+    // public, no-PII status document used by the tracking + payment pages.
+    // Awaited (briefly) so it exists before the customer is sent to the payment page.
+    try { await withTimeout(setDoc(doc(db, 'orderStatus', orderId), publicStatusFrom(order)), 8000); }
+    catch (e) { console.warn('[VORA] orderStatus not saved:', e?.code || e); }
     return { success: true, id: orderId };
 }
 
@@ -370,6 +383,19 @@ export async function getOrders() {
         const qs = await withTimeout(getDocs(collection(db, "orders")), 15000);
         const list = [];
         qs.forEach(d => list.push({ ...d.data(), id: d.id, orderId: d.data().orderId || d.id }));
+        // Receipts are uploaded by customers to the public orderStatus doc — merge them in
+        try {
+            const st = await withTimeout(getDocs(collection(db, 'orderStatus')), 15000);
+            const byId = {};
+            st.forEach(d => { byId[d.id] = d.data(); });
+            list.forEach(o => {
+                const s = byId[o.orderId];
+                if (!s) return;
+                if (s.receiptUrl) { o.receiptUrl = s.receiptUrl; o.receiptAt = s.receiptAt || o.receiptAt; }
+                if (s.paymentStatus) o.paymentStatus = s.paymentStatus;
+            });
+        } catch (e) { console.warn('[VORA] orderStatus merge skipped:', e?.code || e); }
+        list.forEach(o => { o.paymentStatus = paymentStatusOf(o); });
         list.sort((a, b) => String(b.orderDate || b.createdAt || '').localeCompare(String(a.orderDate || a.createdAt || '')));
         return list;
     } catch (e) {
@@ -408,6 +434,35 @@ export async function findAndUpdateOrder(orderId, field, value) {
         if (o) return updateOrder(o, { [field]: value });
     } catch (e) { return fail(e); }
     return { success: false, error: 'not found' };
+}
+
+/**
+ * Customer: upload a payment receipt (InstaPay / Vodafone Cash screenshot) for an order.
+ * Saved on the public orderStatus doc; the admin sees it and confirms or rejects.
+ */
+export async function submitPaymentReceipt(orderId, file, onProgress) {
+    try {
+        if (!orderId || !file) throw Object.assign(new Error('بيانات ناقصة'), { code: 'invalid-argument' });
+        const receiptUrl = await uploadImageToStorage(file, onProgress);
+        const fields = { receiptUrl, receiptAt: new Date().toISOString(), paymentStatus: 'review', updatedAt: new Date().toISOString() };
+        const ref = doc(db, 'orderStatus', orderId);
+        try {
+            await withTimeout(updateDoc(ref, fields), 15000);
+        } catch (e) {
+            if (e?.code !== 'not-found') throw e;
+            // status doc was never created (e.g. connection dropped at checkout) — create it from this browser's copy, then attach
+            const local = (readLS('vora_orders', []) || []).find(o => o.orderId === orderId) || readLS('vora_lastOrder', null);
+            if (!local || local.orderId !== orderId) throw e;
+            await withTimeout(setDoc(ref, publicStatusFrom({ ...local, paymentStatus: undefined })), 15000);
+            await withTimeout(updateDoc(ref, fields), 15000);
+        }
+        const local = readLS('vora_orders', []);
+        if (Array.isArray(local)) writeLS('vora_orders', local.map(o => o.orderId === orderId ? { ...o, ...fields } : o));
+        const last = readLS('vora_lastOrder', null);
+        if (last && last.orderId === orderId) writeLS('vora_lastOrder', { ...last, ...fields });
+        mirrorToSheet({ action: 'paymentReceipt', orderId, receiptUrl });
+        return { success: true, receiptUrl };
+    } catch (e) { return fail(e); }
 }
 
 /** Public: status of one order for the tracking page. */

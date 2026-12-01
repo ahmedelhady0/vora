@@ -3,7 +3,7 @@ import {
     getProducts, addProduct, updateProduct, deleteProduct, uploadImageToStorage,
     getOrders, updateOrder, deleteOrder,
     getSettingsFromFirestore, saveSettingsToFirestore,
-    getAdminStatus, waitForAuth, explainError
+    getAdminStatus, waitForAuth, explainError, paymentStatusOf
 } from "./sheets-service.js";
 import { auth, signInWithEmailAndPassword, signOut, usernameToEmail } from "./firebase-config.js";
 import { escapeHTML as esc } from "./security-utils.js";
@@ -41,6 +41,14 @@ const STATUS_EN = { 'Pending Review': 'قيد المراجعة', 'Pending': 'ق�
 const SECTION_LABELS = { 'best-sellers': 'الأكثر مبيعاً', 'new-arrivals': 'وصل حديثاً', 'for-him': 'For Him', 'for-her': 'For Her', 'unisex': 'Unisex' };
 const PAYMENT_LABELS = { cod: 'عند الاستلام', instapay: 'InstaPay', vodafone: 'فودافون كاش', card: 'بطاقة' };
 const LOW_STOCK = 5;
+const PAY_STATUS = {
+    awaiting: ['بانتظار الدفع', 'b-warn'],
+    review: ['إيصال للمراجعة', 'b-info'],
+    paid: ['مدفوع', 'b-ok'],
+    rejected: ['إيصال مرفوض', 'b-bad'],
+    cod: ['عند الاستلام', 'b-muted']
+};
+const payBadge = o => { const [l, c] = PAY_STATUS[paymentStatusOf(o)] || PAY_STATUS.cod; return `<span class="badge ${c}">${l}</span>`; };
 
 const ICON = {
     bottle: '<svg viewBox="0 0 24 24"><path d="M9 3h6v3l2 2v12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V8l2-2z"/><line x1="9" y1="12" x2="15" y2="12"/></svg>',
@@ -304,6 +312,7 @@ function renderDashboard() {
     const sk = '<span class="sk" style="width:60px;height:26px"></span>';
     const activeOrders = O.filter(o => normStatus(o.status) !== 'ملغي');
     const pending = O.filter(o => normStatus(o.status) === 'قيد المراجعة').length;
+    const receipts = O.filter(o => paymentStatusOf(o) === 'review').length;
     const now = new Date();
     const monthOrders = activeOrders.filter(o => { const d = new Date(o.orderDate || o.createdAt); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
     const monthRevenue = monthOrders.reduce((s, o) => s + num(o.total), 0);
@@ -313,21 +322,21 @@ function renderDashboard() {
     const stat = (icon, label, value, foot) => `<div class="stat"><span class="stat-label">${icon}${label}</span><span class="stat-value">${value}</span><span class="stat-foot">${foot}</span></div>`;
     $('#statsGrid').innerHTML = [
         stat(ICON.money, 'مبيعات الشهر', state.ordersLoaded ? `${Math.round(monthRevenue).toLocaleString('en-US')} <small>ج.م</small>` : sk, state.ordersLoaded ? `${monthOrders.length} طلب هذا الشهر` : ''),
-        stat(ICON.clock, 'طلبات محتاجة مراجعة', state.ordersLoaded ? pending : sk, state.ordersLoaded ? `من إجمالي ${O.length} طلب` : ''),
+        stat(ICON.clock, 'طلبات محتاجة مراجعة', state.ordersLoaded ? pending : sk, state.ordersLoaded ? (receipts ? `<b style="color:var(--info)">${receipts} إيصال دفع مستني تأكيدك</b>` : `من إجمالي ${O.length} طلب`) : ''),
         stat(ICON.bottle, 'المنتجات الظاهرة', state.productsLoaded ? visible : sk, state.productsLoaded ? `${P.length - visible} مخفي` : ''),
         stat(ICON.alert, 'نفذ من المخزون', state.productsLoaded ? out : sk, state.productsLoaded ? `${P.filter(p => Number(p.stock) > 0 && Number(p.stock) <= LOW_STOCK).length} قربوا يخلصوا` : '')
     ].join('');
 
     const badge = $('#pendingBadge');
-    badge.textContent = pending;
-    badge.classList.toggle('hidden', !pending);
+    badge.textContent = pending + receipts;
+    badge.classList.toggle('hidden', !(pending + receipts));
 
     if (state.ordersLoaded) {
         $('#recentOrders').innerHTML = O.slice(0, 6).map(o => `
             <div class="list-row" data-open-order="${esc(o.id)}">
                 <div class="lr-main"><div class="lr-title">${esc(o.customerName || '—')}</div><div class="lr-sub"><span class="mono">${esc(o.orderId)}</span> · ${esc(fmtDate(o))}</div></div>
                 <span class="price">${money(o.total)}</span>
-                <span class="badge ${statusCls(o.status)}">${esc(normStatus(o.status))}</span>
+                ${paymentStatusOf(o) === 'review' ? payBadge(o) : `<span class="badge ${statusCls(o.status)}">${esc(normStatus(o.status))}</span>`}
             </div>`).join('') || '<div class="empty"><b>لسه مفيش طلبات</b>أول ما عميل يطلب هيظهر هنا</div>';
     } else if (state.ordersError) {
         $('#recentOrders').innerHTML = `<div class="empty"><b>تعذر تحميل الطلبات</b>${esc(state.ordersError)}</div>`;
@@ -376,12 +385,17 @@ function renderOrders() {
     if (!state.ordersLoaded) return;
     const counts = { all: state.orders.length };
     STATUSES.forEach(s => counts[s.v] = state.orders.filter(o => o.status === s.v).length);
-    $('#orderStatusChips').innerHTML = [['all', 'الكل'], ...STATUSES.map(s => [s.v, s.v])]
+    counts['pay:review'] = state.orders.filter(o => paymentStatusOf(o) === 'review').length;
+    counts['pay:awaiting'] = state.orders.filter(o => ['awaiting', 'rejected'].includes(paymentStatusOf(o)) && o.status !== 'ملغي').length;
+    $('#orderStatusChips').innerHTML = [['all', 'الكل'], ['pay:review', '🧾 إيصالات للمراجعة'], ['pay:awaiting', 'بانتظار الدفع'], ...STATUSES.map(s => [s.v, s.v])]
+        .filter(([k]) => !k.startsWith('pay:') || counts[k] || state.orderFilter === k)
         .map(([k, l]) => `<button class="chip ${state.orderFilter === k ? 'active' : ''}" data-chip="${esc(k)}">${esc(l)} <span>${counts[k] || 0}</span></button>`).join('');
 
     const q = $('#orderSearch').value.trim().toLowerCase();
     let list = state.orders;
-    if (state.orderFilter !== 'all') list = list.filter(o => o.status === state.orderFilter);
+    if (state.orderFilter === 'pay:review') list = list.filter(o => paymentStatusOf(o) === 'review');
+    else if (state.orderFilter === 'pay:awaiting') list = list.filter(o => ['awaiting', 'rejected'].includes(paymentStatusOf(o)) && o.status !== 'ملغي');
+    else if (state.orderFilter !== 'all') list = list.filter(o => o.status === state.orderFilter);
     if (q) list = list.filter(o => [o.orderId, o.customerName, o.customerPhone, o.userEmail, o.items, o.governorate].some(v => String(v || '').toLowerCase().includes(q)));
 
     if (!list.length) {
@@ -394,7 +408,7 @@ function renderOrders() {
             <td class="nowrap muted">${esc(fmtDate(o))}</td>
             <td><div class="prod-name">${esc(o.customerName || '—')}</div><div class="prod-meta mono">${esc(o.customerPhone || '')}</div></td>
             <td class="nowrap">${esc(o.governorate || '—')}</td>
-            <td class="nowrap">${esc(PAYMENT_LABELS[o.paymentMethod] || o.paymentMethod || '—')}</td>
+            <td class="nowrap"><div class="prod-meta" style="margin-bottom:3px">${esc(PAYMENT_LABELS[o.paymentMethod] || o.paymentMethod || '—')}</div>${paymentStatusOf(o) !== 'cod' ? payBadge(o) : ''}</td>
             <td class="price">${money(o.total)}</td>
             <td><select class="status-select ${statusCls(o.status)}" data-status-order="${esc(o.id)}">${STATUSES.map(s => `<option ${s.v === o.status ? 'selected' : ''}>${s.v}</option>`).join('')}</select></td>
             <td><div class="row-actions"><button class="btn btn-ghost btn-sm" data-open-order="${esc(o.id)}">التفاصيل</button></div></td>
@@ -437,6 +451,43 @@ function waNumber(phone) {
     return p;
 }
 
+function paymentCard(o) {
+    const ps = paymentStatusOf(o);
+    if (ps === 'cod') return '';
+    const method = PAYMENT_LABELS[o.paymentMethod] || o.paymentMethod;
+    const receipt = o.receiptUrl ? `
+        <a href="${esc(o.receiptUrl)}" target="_blank" rel="noopener" class="receipt-link" title="فتح الإيصال بالحجم الكامل">
+            <img src="${esc(o.receiptUrl)}" alt="إيصال الدفع" class="receipt-img">
+        </a>
+        <p class="muted small" style="margin-top:6px">اتبعت ${o.receiptAt ? esc(new Date(o.receiptAt).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : ''} — اتأكد إن المبلغ <b>${money(o.total)}</b> وصل حسابك قبل التأكيد.</p>`
+        : `<p class="muted small">العميل لسه ما رفعش إيصال. ممكن يكون بعته على واتساب.</p>`;
+    const actions = ps === 'paid'
+        ? `<button class="btn btn-ghost btn-sm" data-pay-action="awaiting">إلغاء تأكيد الدفع</button>`
+        : `<button class="btn btn-primary btn-sm" data-pay-action="paid">${ICON.check} تأكيد استلام الدفع</button>
+           ${o.receiptUrl && ps !== 'rejected' ? `<button class="btn btn-danger-ghost btn-sm" data-pay-action="rejected">رفض الإيصال</button>` : ''}`;
+    return `
+        <div class="card">
+            <div class="card-head"><h3>الدفع — ${esc(method)}</h3>${payBadge(o)}</div>
+            ${receipt}
+            <div class="row gap-sm mt" style="flex-wrap:wrap">${actions}</div>
+        </div>`;
+}
+
+async function setPayment(o, value, btn) {
+    if (value === 'rejected' && !await confirmDialog('رفض الإيصال؟', 'العميل هيشوف إن الإيصال ما اتقبلش ويقدر يرفع واحد تاني. ابعتله واتساب توضح السبب.', 'رفض')) return;
+    const fields = { paymentStatus: value };
+    // Payment confirmed → move a new order into processing automatically
+    if (value === 'paid' && normStatus(o.status) === 'قيد المراجعة') fields.status = 'قيد التجهيز';
+    busy(btn, true);
+    const res = await updateOrder(o, fields);
+    busy(btn, false);
+    if (!res.success) return toast(res.error, 'bad');
+    Object.assign(o, fields);
+    toast(value === 'paid' ? `تم تأكيد دفع ${o.orderId}${fields.status ? ' وتحويله لقيد التجهيز' : ''}` : value === 'rejected' ? 'تم رفض الإيصال' : 'تم التحديث', 'ok');
+    openOrder(o.id);
+    renderOrders(); renderDashboard();
+}
+
 function openOrder(id) {
     const o = state.orders.find(x => x.id === id);
     if (!o) return;
@@ -454,6 +505,7 @@ function openOrder(id) {
             <a class="btn btn-ghost btn-sm" href="tel:${esc(o.customerPhone || '')}">${ICON.phone} اتصال</a>
             <button class="btn btn-ghost btn-sm" type="button" id="od_copy">${ICON.link} نسخ رابط التتبع</button>
         </div>
+        ${paymentCard(o)}
         <div class="card">
             <div class="card-head"><h3>بيانات العميل</h3></div>
             <dl class="kv">
@@ -483,6 +535,7 @@ function openOrder(id) {
         </div>
         <label class="field"><span>ملاحظات داخلية (مش بتظهر للعميل)</span><textarea id="od_notes" rows="3">${esc(o.adminNotes || '')}</textarea></label>`;
     $('#od_copy').onclick = () => navigator.clipboard?.writeText(trackUrl).then(() => toast('اتنسخ رابط التتبع', 'ok'));
+    $$('[data-pay-action]', $('#orderDrawerBody')).forEach(b => b.onclick = () => setPayment(o, b.dataset.payAction, b));
     openDrawer('order');
 }
 
@@ -872,7 +925,8 @@ const SIMPLE_FIELDS = {
     instaName: 'set_instaName', instaNumber: 'set_instaNumber', instaNote: 'set_instaNote',
     whatsapp: 'set_whatsapp', email: 'set_email', instagram: 'set_instagram', loginTitle: 'set_loginTitle',
     heroBadge: 'hero_badge', heroTitle: 'hero_title', heroSubtitleAr: 'hero_subtitle_ar', heroSubtitleEn: 'hero_subtitle_en',
-    returnPolicyAr: 'set_returnPolicyAr', returnPolicyEn: 'set_returnPolicyEn'
+    returnPolicyAr: 'set_returnPolicyAr', returnPolicyEn: 'set_returnPolicyEn',
+    instapayLink: 'set_instapayLink', vodafoneNumber: 'set_vodafoneNumber', vodafoneName: 'set_vodafoneName'
 };
 
 async function loadSettings() {
@@ -881,6 +935,7 @@ async function loadSettings() {
     const s = (await getSettingsFromFirestore({ fresh: true })) || {};
     state.settings = s;
     Object.entries(SIMPLE_FIELDS).forEach(([k, id]) => { $('#' + id).value = s[k] || ''; });
+    validateInstapayLink();
 
     $$('[data-setting-image]').forEach(el => {
         const key = el.dataset.settingImage;
@@ -990,10 +1045,27 @@ const readBundles = () => $$('#bundlesEditor .bundle').map(c => ({
 $('#bundlesEditor').addEventListener('click', e => { const b = e.target.closest('[data-rm-bundle]'); if (b) { b.closest('.bundle').remove(); markDirty(); if (!$$('#bundlesEditor .bundle').length) renderBundles([]); } });
 $('#addBundleBtn').onclick = () => { const l = readBundles(); l.push({ name: '', nameEn: '', price: '', products: [], description: '', descEn: '' }); renderBundles(l); markDirty(); };
 
+function validateInstapayLink() {
+    const v = $('#set_instapayLink').value.trim();
+    const hint = $('#instapayLinkHint');
+    const ok = !v || /^https:\/\/ipn\.eg\/S\/[^/\s]+\/instapay\/[A-Za-z0-9]+/.test(v);
+    $('#set_instapayLink').classList.toggle('invalid', !ok);
+    hint.textContent = ok ? (v ? '✓ رابط InstaPay صحيح' : 'من التطبيق: اضغط على QR/مشاركة الحساب ← شارك الرابط ← انسخه هنا.') : 'الرابط لازم يبدأ بـ https://ipn.eg/S/ — انسخه من تطبيق InstaPay.';
+    hint.style.color = ok ? (v ? 'var(--ok)' : '') : 'var(--bad)';
+    return ok;
+}
+$('#set_instapayLink').addEventListener('input', e => {
+    // people often paste the whole share text — keep only the link
+    const m = e.target.value.match(/https:\/\/ipn\.eg\/S\/[^\s]+/);
+    if (m && m[0] !== e.target.value.trim()) e.target.value = m[0];
+    validateInstapayLink();
+});
+
 $('#codAll').onclick = () => { $$('[data-cod]').forEach(c => c.checked = true); markDirty(); };
 $('#codNone').onclick = () => { $$('[data-cod]').forEach(c => c.checked = false); markDirty(); };
 
 $('#saveSettingsBtn').onclick = async () => {
+    if (!validateInstapayLink()) { $('#s-payment').scrollIntoView({ behavior: 'smooth' }); return toast('رابط InstaPay مش صحيح', 'bad'); }
     const btn = $('#saveSettingsBtn');
     busy(btn, true);
     await waitUploads();

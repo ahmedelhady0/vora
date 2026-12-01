@@ -39,6 +39,21 @@ let sortMode = "default";
 let minPrice = null;
 let maxPrice = null;
 let activeSection = '';
+let newOnly = false;
+const NEW_DAYS = 30;
+
+// When was a product added? createdAt (new admin), else a timestamp inside old ids (p_1712345678901_xx)
+function productAddedAt(p) {
+    const t1 = Date.parse(p.createdAt || '');
+    if (!isNaN(t1)) return t1;
+    const m = String(p.id || '').match(/(1[5-9]\d{11})/);
+    return m ? Number(m[1]) : 0;
+}
+function isNewProduct(p) {
+    if ((p.sections || []).includes('new-arrivals')) return true;
+    const at = productAddedAt(p);
+    return at > 0 && (Date.now() - at) < NEW_DAYS * 864e5;
+}
 let activeVendor = null;
 
 async function loadSettingsFromCloud() {
@@ -125,6 +140,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     document.getElementById('sortSelect').addEventListener('change', (e) => {
         sortMode = e.target.value;
+        if (newOnly && sortMode !== 'newest') { /* keep the new-in filter, just reorder */ }
         renderProducts();
     });
 
@@ -312,8 +328,8 @@ async function loadProducts() {
     try {
         allProducts = await getProducts();
         initBrandSlider();
-        buildCategoryPills();
         applySectionFilter();
+        buildCategoryPills();
         renderProducts();
     } catch (err) {
         console.error('Error loading products:', err);
@@ -329,6 +345,12 @@ function applySectionFilter() {
     }
     const v = params.get('vendor');
     if (v) activeVendor = v;
+    if (params.get('sort') === 'newest' || params.get('new') === '1') {
+        newOnly = params.get('new') === '1';
+        sortMode = 'newest';
+        const sel = document.getElementById('sortSelect');
+        if (sel) sel.value = 'newest';
+    }
 }
 
 const SECTION_META = {
@@ -373,17 +395,29 @@ function renderSkeletons(container) {
 function buildCategoryPills() {
     const categories = [t('catAll'), ...new Set(allProducts.map(p => p.category || p.vendor).filter(Boolean))];
     const wrap = document.getElementById('categoryPills');
-    wrap.innerHTML = categories.map(cat => `
-        <button class="category-pill ${cat === activeCategory ? 'active' : ''}" data-category="${cat}">
-            ${cat}
-        </button>
-    `).join("");
+    const newCount = allProducts.filter(isNewProduct).length;
+    const newLabel = getLang() === 'ar' ? 'وصل حديثاً' : 'New in';
+    const pill = cat => `
+        <button class="category-pill ${!newOnly && cat === activeCategory ? 'active' : ''}" data-category="${escapeHTML(cat)}">
+            ${escapeHTML(cat)}
+        </button>`;
+    const newPill = newCount ? `<button class="category-pill category-pill-new ${newOnly ? 'active' : ''}" data-new="1">✦ ${newLabel} <span style="opacity:.7;font-weight:500">${newCount}</span></button>` : '';
+    // "All" first, then "New in", then the brands
+    wrap.innerHTML = pill(categories[0]) + newPill + categories.slice(1).map(pill).join("");
 
     wrap.querySelectorAll('.category-pill').forEach(btn => {
         btn.addEventListener('click', () => {
-            activeCategory = btn.dataset.category;
-            wrap.querySelectorAll('.category-pill').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
+            if (btn.dataset.new) {
+                newOnly = !newOnly;
+                if (newOnly) { activeCategory = t('catAll'); sortMode = 'newest'; }
+                else if (sortMode === 'newest') sortMode = 'default';
+                document.getElementById('sortSelect').value = sortMode;
+            } else {
+                newOnly = false;
+                if (sortMode === 'newest' && document.getElementById('sortSelect').value !== 'newest') sortMode = 'default';
+                activeCategory = btn.dataset.category;
+            }
+            buildCategoryPills();
             renderProducts();
         });
     });
@@ -421,6 +455,9 @@ function getFilteredProducts() {
     if (activeSection) {
         list = list.filter(p => (p.sections || []).includes(activeSection));
     }
+    if (newOnly) {
+        list = list.filter(isNewProduct);
+    }
     if (activeVendor) {
         list = list.filter(p => (p.vendor || 'VORA').trim().toLowerCase() === activeVendor.trim().toLowerCase());
     }
@@ -437,6 +474,9 @@ function getFilteredProducts() {
             break;
         case "name-asc":
             list.sort((a, b) => (a.name || "").localeCompare(b.name || "", 'ar'));
+            break;
+        case "newest":
+            list.sort((a, b) => productAddedAt(b) - productAddedAt(a));
             break;
         default:
             break;
@@ -530,20 +570,22 @@ function renderProducts() {
         return;
     }
 
+    // A chosen sort (price, newest...) must be one continuous list — grouping by brand would break the order
+    const flat = sortMode !== 'default' || newOnly;
     const groups = new Map();
     filtered.forEach(prod => {
-        const key = prod.category || prod.vendor || 'VORA';
+        const key = flat ? '' : (prod.category || prod.vendor || 'VORA');
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(prod);
     });
-    const sortedGroupNames = Array.from(groups.keys()).sort((a, b) => a.localeCompare(b, 'ar'));
+    const sortedGroupNames = flat ? [''] : Array.from(groups.keys()).sort((a, b) => a.localeCompare(b, 'ar'));
 
     sortedGroupNames.forEach((categoryName) => {
         const products = groups.get(categoryName);
         const section = document.createElement('div');
         section.className = "mb-12";
-        section.innerHTML = `
-            <h2 class="text-xl font-bold text-stone-900 mb-1">${categoryName}</h2>
+        section.innerHTML = flat ? `<div class="products-grid"></div>` : `
+            <h2 class="text-xl font-bold text-stone-900 mb-1">${escapeHTML(categoryName)}</h2>
             <div class="h-px bg-gradient-to-r from-amber-600/50 to-transparent w-full mb-6"></div>
             <div class="products-grid"></div>
         `;
@@ -569,7 +611,7 @@ function buildProductCard(prod) {
         ? Math.round(((prod.originalPrice - prod.price) / prod.originalPrice) * 100) : 0);
     const rating = parseFloat(prod.rating) || 0;
     const stars = "★".repeat(Math.round(rating)) + "☆".repeat(5 - Math.round(rating));
-    const isNew = (prod.sections || []).includes('new-arrivals');
+    const isNew = isNewProduct(prod);
     const stock = prod.stock ?? 50;
     const outOfStock = stock <= 0;
 
@@ -580,7 +622,7 @@ function buildProductCard(prod) {
     const safeImage = (smartImage(prod.image, 400) || "").replace(/'/g, "\\'");
 
     let badgeHtml = "";
-    if (isNew) badgeHtml += `<span class="badge badge-new">${t('newBadge')}</span>`;
+    if (isNew && !outOfStock) badgeHtml += `<span class="badge badge-new">${t('newBadge')}</span>`;
     if (discountPct > 0) badgeHtml += `<span class="badge badge-sale">-${discountPct}%</span>`;
     if (outOfStock) badgeHtml += `<span class="badge badge-out">${t('outOfStockBadge')}</span>`;
 
@@ -734,6 +776,7 @@ window.resetFilters = function() {
     minPrice = null;
     maxPrice = null;
     activeSection = '';
+    newOnly = false;
 
     const ss = document.getElementById('shopSearch');
     if (ss) ss.value = "";

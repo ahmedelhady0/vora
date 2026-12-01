@@ -1,5 +1,5 @@
 ﻿import Icon from './icons.js';
-import { getOrderStatus } from './sheets-service.js';
+import { getOrderStatus, paymentStatusOf, MANUAL_PAYMENTS } from './sheets-service.js';
 import { escapeHTML as esc } from './security-utils.js';
 
 const STATUS_EN_TO_AR = { 'Pending Review': 'قيد المراجعة', 'Processing': 'قيد التجهيز', 'Shipped': 'تم الشحن', 'Delivered': 'تم التسليم', 'Cancelled': 'ملغي' };
@@ -32,6 +32,22 @@ window.trackOrder = async function(e) {
     return false;
 };
 
+function payBanner(order, lang) {
+    if (!MANUAL_PAYMENTS.includes(order.paymentMethod)) return '';
+    const ps = paymentStatusOf(order);
+    const ar = lang === 'ar';
+    const link = `confirmation.html?orderId=${encodeURIComponent(order.orderId)}`;
+    if (ps === 'paid') return `<div class="mb-4 rounded-xl px-4 py-3 text-sm font-semibold" style="background:#ecfdf3;color:#15803d">✓ ${ar ? 'تم تأكيد الدفع' : 'Payment confirmed'}</div>`;
+    if (ps === 'review') return `<div class="mb-4 rounded-xl px-4 py-3 text-sm font-semibold" style="background:#eff6ff;color:#1d4ed8">${ar ? 'استلمنا إيصال الدفع وبنراجعه' : 'We received your receipt and are verifying it'}</div>`;
+    const msg = ps === 'rejected'
+        ? (ar ? 'إيصال الدفع ما اتقبلش — ارفع إيصال صحيح' : 'Your receipt was not accepted — please upload a correct one')
+        : (ar ? 'طلبك مستني الدفع عشان يتأكد' : 'Your order is waiting for payment');
+    return `<div class="mb-4 rounded-xl p-4 text-sm" style="background:var(--bg-warm);border:1px solid var(--border)">
+        <p class="font-bold mb-3" style="color:var(--text-primary)">${msg}</p>
+        <a href="${link}" class="block text-center py-3 rounded-xl text-white font-bold" style="background:linear-gradient(135deg,var(--primary),var(--primary-dark))">${ar ? 'أكمل الدفع' : 'Complete payment'}</a>
+    </div>`;
+}
+
 function renderOrderStatus(order) {
     const lang = localStorage.getItem('vora_lang') || 'ar';
     const arStatuses = ['قيد المراجعة', 'قيد التجهيز', 'تم الشحن', 'تم التسليم'];
@@ -63,6 +79,7 @@ function renderOrderStatus(order) {
                 `).join('')}
             </div>
 
+            ${payBanner(order, lang)}
             <div class="border-t border-stone-100 pt-4 space-y-2 text-sm">
                 <div class="flex justify-between"><span class="text-stone-400">${t('orderCustomer')}:</span><span class="font-semibold">${esc(order.customerName || '')}</span></div>
                 <div class="flex justify-between"><span class="text-stone-400">${t('orderTotalPaid')}:</span><span class="font-bold text-amber-600">${esc(order.total)} ${t('currency')}</span></div>
