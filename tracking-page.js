@@ -1,11 +1,27 @@
 ﻿import Icon from './icons.js';
+import { getOrderStatus } from './sheets-service.js';
+import { escapeHTML as esc } from './security-utils.js';
 
-window.trackOrder = function(e) {
+const STATUS_EN_TO_AR = { 'Pending Review': 'قيد المراجعة', 'Processing': 'قيد التجهيز', 'Shipped': 'تم الشحن', 'Delivered': 'تم التسليم', 'Cancelled': 'ملغي' };
+
+async function findOrder(orderId) {
+    // Server status first (updated by the admin), merged over the copy saved in this browser.
+    const local = (JSON.parse(localStorage.getItem('vora_orders')) || []).find(o => o.orderId === orderId);
+    let remote = null;
+    try { remote = await getOrderStatus(orderId); } catch (e) { /* offline */ }
+    if (!local && !remote) return null;
+    const order = { ...(local || {}), ...(remote || {}) };
+    order.status = STATUS_EN_TO_AR[order.status] || order.status;
+    return order;
+}
+
+window.trackOrder = async function(e) {
     e.preventDefault();
-    const orderId = document.getElementById('orderIdInput').value.trim();
-    const orders = JSON.parse(localStorage.getItem('vora_orders')) || [];
-    const order = orders.find(o => o.orderId === orderId);
+    const orderId = document.getElementById('orderIdInput').value.trim().toUpperCase();
     const result = document.getElementById('trackResult');
+    result.style.display = 'block';
+    result.innerHTML = '<div class="text-center py-8 text-stone-400">...</div>';
+    const order = orderId ? await findOrder(orderId) : null;
     if (!order) {
         const lang = localStorage.getItem('vora_lang') || 'ar';
         result.style.display = 'block';
@@ -20,6 +36,12 @@ function renderOrderStatus(order) {
     const lang = localStorage.getItem('vora_lang') || 'ar';
     const arStatuses = ['قيد المراجعة', 'قيد التجهيز', 'تم الشحن', 'تم التسليم'];
     const enStatuses = ['Pending Review', 'Processing', 'Shipped', 'Delivered'];
+    if (order.status === 'ملغي') {
+        const r = document.getElementById('trackResult');
+        r.style.display = 'block';
+        r.innerHTML = `<div class="bg-red-50 border border-red-200 rounded-2xl p-8 text-center"><p class="text-red-700 font-bold">${lang === 'ar' ? 'تم إلغاء هذا الطلب' : 'This order was cancelled'}</p><p class="text-xs text-stone-500 mt-2">${esc(order.orderId)}</p></div>`;
+        return;
+    }
     const currentIdx = arStatuses.indexOf(order.status);
     const step = Math.max(0, currentIdx);
     const displayStatuses = lang === 'ar' ? arStatuses : enStatuses;
@@ -28,7 +50,7 @@ function renderOrderStatus(order) {
     result.innerHTML = `
         <div class="bg-white rounded-2xl p-6 border border-stone-200">
             <div class="flex items-center justify-between mb-4">
-                <span class="text-xs text-stone-400">${order.orderId}</span>
+                <span class="text-xs text-stone-400">${esc(order.orderId)}</span>
                 <span class="text-xs text-stone-400">${order.orderDate ? new Date(order.orderDate).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-US') : ''}</span>
             </div>
 
@@ -42,9 +64,9 @@ function renderOrderStatus(order) {
             </div>
 
             <div class="border-t border-stone-100 pt-4 space-y-2 text-sm">
-                <div class="flex justify-between"><span class="text-stone-400">${t('orderCustomer')}:</span><span class="font-semibold">${order.customerName || ''}</span></div>
-                <div class="flex justify-between"><span class="text-stone-400">${t('orderTotalPaid')}:</span><span class="font-bold text-amber-600">${order.total} ${t('currency')}</span></div>
-                ${order.trackingId ? `<div class="flex justify-between"><span class="text-stone-400">${t('orderTracking')}:</span><span class="font-semibold text-blue-600">${order.trackingId}</span></div>` : ''}
+                <div class="flex justify-between"><span class="text-stone-400">${t('orderCustomer')}:</span><span class="font-semibold">${esc(order.customerName || '')}</span></div>
+                <div class="flex justify-between"><span class="text-stone-400">${t('orderTotalPaid')}:</span><span class="font-bold text-amber-600">${esc(order.total)} ${t('currency')}</span></div>
+                ${order.trackingId ? `<div class="flex justify-between"><span class="text-stone-400">${t('orderTracking')}:</span><span class="font-semibold text-blue-600">${esc(order.trackingId)}</span></div>` : ''}
                 ${step >= 2 && arStatuses.indexOf(order.status) >= 2 ? `<a href="https://www.google.com/maps/dir/?api=1" target="_blank" class="block mt-3 text-center text-xs text-blue-600 underline">${Icon.map()} ${t('orderTrackOnMap')}</a>` : ''}
             </div>
             <div class="border-t border-stone-100 pt-4 mt-4">
@@ -54,9 +76,9 @@ function renderOrderStatus(order) {
                         let items = [];
                         try { items = order.itemDetails ? JSON.parse(order.itemDetails) : []; } catch(e) {}
                         if (items.length) {
-                            return items.map(i => `<div class="flex justify-between text-sm"><span class="text-stone-700">${i.name} \u00d7${i.qty}</span><span class="font-semibold text-amber-600">${i.price * i.qty} ${t('currency')}</span></div>`).join('');
+                            return items.map(i => `<div class="flex justify-between text-sm"><span class="text-stone-700">${esc(i.name)} \u00d7${esc(i.qty)}</span><span class="font-semibold text-amber-600">${i.price * i.qty} ${t('currency')}</span></div>`).join('');
                         }
-                        return `<p class="text-stone-500 text-xs">${order.items || ''}</p>`;
+                        return `<p class="text-stone-500 text-xs">${esc(order.items || '')}</p>`;
                     })()}
                 </div>
             </div>
@@ -70,8 +92,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const id = params.get('orderId');
     if (id) {
         document.getElementById('orderIdInput').value = id;
-        const orders = JSON.parse(localStorage.getItem('vora_orders')) || [];
-        const order = orders.find(o => o.orderId === id);
-        if (order) renderOrderStatus(order);
+        findOrder(id).then(order => { if (order) renderOrderStatus(order); });
     }
 });

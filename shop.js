@@ -1,5 +1,5 @@
 ﻿import Icon from './icons.js';
-import { getProducts, getSettingsFromFirestore, getUserFromFirestore, smartImage } from "./sheets-service.js";
+import { getProducts, getCachedProducts, getSettingsFromFirestore, getUserFromFirestore, smartImage } from "./sheets-service.js";
 import { escapeHTML } from "./security-utils.js";
 // استيراد أدوات فاير ستور وقاعدة البيانات من ملف الإعدادات المتوفر لديك
 
@@ -163,8 +163,8 @@ function getSettings() {
 function initBrandSlider() {
     const track = document.getElementById('brandTrack');
     if (!track) return;
-    const products = JSON.parse(localStorage.getItem('vora_products')) || [];
-    const brands = [...new Set(products.map(p => (p.brand || 'THE ESSENCE OF RADIANCE').trim()).filter(Boolean))];
+    const products = (allProducts && allProducts.length) ? allProducts : getCachedProducts();
+    const brands = [...new Set(products.map(p => (p.brand || 'THE ESSENCE OF RADIANCE').trim()).filter(Boolean))].map(b => escapeHTML(b));
     if (!brands.includes('THE ESSENCE OF RADIANCE')) brands.unshift('THE ESSENCE OF RADIANCE');
     const items = brands.map(b => `<div class="brand-track-item">${b}</div>`).join('');
     track.innerHTML = items + items;
@@ -311,6 +311,7 @@ async function loadProducts() {
 
     try {
         allProducts = await getProducts();
+        initBrandSlider();
         buildCategoryPills();
         applySectionFilter();
         renderProducts();

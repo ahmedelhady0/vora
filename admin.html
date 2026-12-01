@@ -1,447 +1,413 @@
-﻿<!DOCTYPE html>
-<html>
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="google-site-verification" content="5TjUlrY5ChGVYKXmdJNcSxb_xFpX9BBJXuB1Yc-KxuM" />
-    <meta name="description" content="لوحة التحكم - متجر VORA">
-    <meta name="keywords" content="admin, dashboard, تحكم">
-    <link rel="canonical" href="https://www.vorascents.com/admin">
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="VORA Perfume Shop">
-    <meta property="og:url" content="https://www.vorascents.com/admin">
-    <meta property="og:image" content="https://www.vorascents.com/icons/icon.svg">
-    <meta name="twitter:card" content="summary_large_image">
-    <meta property="og:title" content="لوحة التحكم - متجر VORA - VORA Perfume Shop">
-    <meta property="og:description" content="لوحة التحكم - متجر VORA">
+    <meta name="robots" content="noindex, nofollow">
+    <title>لوحة التحكم — VORA</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preconnect" href="https://res.cloudinary.com">
     <link rel="preconnect" href="https://api.cloudinary.com">
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
-    <title data-i18n="adminDashboard"></title>
-    <link rel="stylesheet" href="styles.css">
-    <link rel="manifest" href="/manifest.json">
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="translations.js" charset="utf-8"></script>
-    <script type="module" src="icons.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="admin.css">
 </head>
-<body class="p-4 md:p-8 bg-stone-50">
+<body>
 
-    <div class="max-w-6xl mx-auto">
+<!-- ============ Auth gate ============ -->
+<div id="authGate" class="gate">
+    <div class="gate-card">
+        <div class="brand-mark">VORA</div>
+        <p class="gate-sub">لوحة التحكم</p>
 
-        <div class="flex justify-between items-center mb-6">
-            <div>
-<h1 class="text-2xl font-bold text-stone-900" data-i18n="adminDashboard"><svg class="w-5 h-5 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg></h1>
-                <p class="text-stone-500 text-sm" data-i18n="adminDesc"></p>
+        <div id="gateLoading" class="gate-state">
+            <div class="spinner"></div>
+            <p>جاري التحقق من الحساب...</p>
+        </div>
+
+        <form id="gateLogin" class="gate-state hidden" autocomplete="on">
+            <label class="field">
+                <span>اسم المستخدم أو البريد</span>
+                <input id="loginUser" type="text" autocomplete="username" required dir="ltr">
+            </label>
+            <label class="field">
+                <span>كلمة المرور</span>
+                <input id="loginPass" type="password" autocomplete="current-password" required dir="ltr">
+            </label>
+            <p id="loginError" class="form-error hidden"></p>
+            <button type="submit" class="btn btn-primary btn-block" id="loginBtn">تسجيل الدخول</button>
+            <a href="home.html" class="gate-link">العودة للمتجر</a>
+        </form>
+
+        <div id="gateDenied" class="gate-state hidden">
+            <div class="denied-icon">!</div>
+            <p class="denied-title">الحساب ده مش أدمن</p>
+            <p class="denied-text">علشان الحساب ده يقدر يضيف ويعدل المنتجات، لازم يتضاف كأدمن في Firebase.</p>
+            <div class="uid-box">
+                <span>UID الحساب:</span>
+                <code id="deniedUid" dir="ltr"></code>
+                <button type="button" class="btn btn-ghost btn-sm" id="copyUidBtn">نسخ</button>
             </div>
-            <a href="home.html" class="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg text-sm font-semibold transition flex items-center gap-1.5"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg> <span data-i18n="adminBackStore"></span></a>
+            <p class="denied-help">افتح Firebase Console ← Firestore ← اعمل collection اسمها <code>admins</code> ← Document ID = الـ UID ده، وجواه field <code>role</code> = <code>admin</code>.</p>
+            <button type="button" class="btn btn-outline btn-block" id="deniedLogout">تسجيل الدخول بحساب آخر</button>
         </div>
+    </div>
+</div>
 
-        <!-- Tabs -->
-        <div class="flex gap-2 mb-6 border-b border-stone-200 pb-2 overflow-x-auto">
-            <button onclick="switchTab('orders-tab')" id="btn-orders-tab" class="tab-btn px-5 py-2.5 rounded-t-lg font-bold text-sm transition bg-amber-600 text-white" data-i18n="adminOrders"></button>
-            <button onclick="switchTab('products-tab')" id="btn-products-tab" class="tab-btn px-5 py-2.5 rounded-t-lg font-bold text-sm transition bg-stone-100 text-stone-600 hover:bg-stone-200" data-i18n="adminProducts"></button>
-            <button onclick="switchTab('settings-tab')" id="btn-settings-tab" class="tab-btn px-5 py-2.5 rounded-t-lg font-bold text-sm transition bg-stone-100 text-stone-600 hover:bg-stone-200" data-i18n="adminSettings"></button>
+<!-- ============ App ============ -->
+<div id="app" class="app hidden">
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+            <span class="brand-mark sm">VORA</span>
+            <span class="brand-tag">Admin</span>
         </div>
-
-        <!-- Orders Tab -->
-        <div id="orders-tab" class="tab-content">
-            <div class="bg-white rounded-xl shadow-sm border border-stone-200 overflow-hidden">
-                <div class="p-4 border-b border-stone-200 flex items-center justify-between">
-                    <h3 class="font-bold text-stone-900" data-i18n="adminOrders"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg></h3>
-                    <button onclick="loadAdminOrders()" class="text-xs text-amber-600 hover:text-amber-800 font-semibold" data-i18n="adminRefresh"></button>
+        <nav class="nav">
+            <button class="nav-item active" data-view="dashboard">
+                <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+                <span>الرئيسية</span>
+            </button>
+            <button class="nav-item" data-view="orders">
+                <svg viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+                <span>الطلبات</span>
+                <span class="nav-badge hidden" id="pendingBadge">0</span>
+            </button>
+            <button class="nav-item" data-view="products">
+                <svg viewBox="0 0 24 24"><path d="M9 3h6v3l2 2v12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V8l2-2z"/><line x1="9" y1="12" x2="15" y2="12"/></svg>
+                <span>المنتجات</span>
+            </button>
+            <button class="nav-item" data-view="settings">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+                <span>الإعدادات</span>
+            </button>
+        </nav>
+        <div class="sidebar-foot">
+            <a href="home.html" target="_blank" class="nav-item">
+                <svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                <span>عرض المتجر</span>
+            </a>
+            <div class="user-chip">
+                <div class="avatar" id="userAvatar">A</div>
+                <div class="user-meta">
+                    <span id="userName">admin</span>
+                    <small id="userRole">أدمن</small>
                 </div>
-                <div id="ordersContainer" class="p-4">
-                    <table class="w-full text-right text-sm">
+                <button class="icon-btn" id="logoutBtn" title="تسجيل الخروج">
+                    <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                </button>
+            </div>
+        </div>
+    </aside>
+    <div class="sidebar-scrim" id="sidebarScrim"></div>
+
+    <main class="main">
+        <header class="topbar">
+            <button class="icon-btn menu-btn" id="menuBtn" aria-label="القائمة">
+                <svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            </button>
+            <div>
+                <h1 id="viewTitle">الرئيسية</h1>
+                <p id="viewSub" class="muted">نظرة سريعة على المتجر</p>
+            </div>
+            <div class="topbar-actions">
+                <span class="conn" id="connStatus"><i></i><span>متصل</span></span>
+            </div>
+        </header>
+
+        <!-- ===== Dashboard ===== -->
+        <section class="view" id="view-dashboard">
+            <div class="stats" id="statsGrid"></div>
+            <div class="grid-2">
+                <div class="card">
+                    <div class="card-head"><h3>أحدث الطلبات</h3><button class="link-btn" data-goto="orders">عرض الكل</button></div>
+                    <div id="recentOrders" class="list"></div>
+                </div>
+                <div class="card">
+                    <div class="card-head"><h3>منتجات قربت تخلص</h3><button class="link-btn" data-goto="products">إدارة المنتجات</button></div>
+                    <div id="lowStock" class="list"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== Orders ===== -->
+        <section class="view hidden" id="view-orders">
+            <div class="toolbar">
+                <div class="search">
+                    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.6" y2="16.6"/></svg>
+                    <input id="orderSearch" type="search" placeholder="ابحث برقم الطلب، الاسم أو الموبايل...">
+                </div>
+                <div class="toolbar-actions">
+                    <button class="btn btn-ghost" id="exportOrdersBtn">تصدير CSV</button>
+                    <button class="btn btn-ghost" id="refreshOrdersBtn">تحديث</button>
+                </div>
+            </div>
+            <div class="chips" id="orderStatusChips"></div>
+            <div class="card p0">
+                <div class="table-wrap">
+                    <table class="table">
                         <thead>
-                            <tr class="bg-stone-100 text-stone-600">
-                                <th class="p-3" data-i18n="orderId"></th>
-                                <th class="p-3" data-i18n="orderDate"></th>
-                                <th class="p-3" data-i18n="orderCustomer"></th>
-                                <th class="p-3" data-i18n="orderPhone"></th>
-                                <th class="p-3" data-i18n="orderProducts"></th>
-                                <th class="p-3" data-i18n="adminTotal"></th>
-                                <th class="p-3"></th>
-                                <th class="p-3" data-i18n="orderStatus"></th>
-                                <th class="p-3" data-i18n="orderTracking"></th>
-                                <th class="p-3"></th>
-                            </tr>
+                            <tr><th>رقم الطلب</th><th>التاريخ</th><th>العميل</th><th>المحافظة</th><th>الدفع</th><th>الإجمالي</th><th>الحالة</th><th></th></tr>
                         </thead>
-                        <tbody id="adminOrdersTable">
-                            <tr><td colspan="10" class="p-8 text-center text-stone-400" data-i18n="noOrders"></td></tr>
-                        </tbody>
+                        <tbody id="ordersTable"></tbody>
                     </table>
                 </div>
             </div>
+        </section>
+
+        <!-- ===== Products ===== -->
+        <section class="view hidden" id="view-products">
+            <div class="toolbar">
+                <div class="search">
+                    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.6" y2="16.6"/></svg>
+                    <input id="productSearch" type="search" placeholder="ابحث باسم المنتج أو البراند...">
+                </div>
+                <select id="vendorFilter" class="select"></select>
+                <select id="sectionFilter" class="select">
+                    <option value="">كل الأقسام</option>
+                    <option value="best-sellers">الأكثر مبيعاً</option>
+                    <option value="new-arrivals">وصل حديثاً</option>
+                    <option value="for-him">For Him</option>
+                    <option value="for-her">For Her</option>
+                    <option value="unisex">Unisex</option>
+                </select>
+                <select id="stateFilter" class="select">
+                    <option value="">كل الحالات</option>
+                    <option value="active">ظاهر في المتجر</option>
+                    <option value="hidden">مخفي</option>
+                    <option value="out">نفذ المخزون</option>
+                    <option value="low">مخزون قليل</option>
+                    <option value="sale">عليه خصم</option>
+                </select>
+                <div class="toolbar-actions">
+                    <button class="btn btn-primary" id="addProductBtn">
+                        <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                        منتج جديد
+                    </button>
+                </div>
+            </div>
+            <div id="dupWarning"></div>
+            <div class="card p0">
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr><th>المنتج</th><th>البراند</th><th>السعر</th><th>المخزون</th><th>الأقسام</th><th>الحالة</th><th></th></tr>
+                        </thead>
+                        <tbody id="productsTable"></tbody>
+                    </table>
+                </div>
+            </div>
+            <p class="muted small mt" id="productsCount"></p>
+        </section>
+
+        <!-- ===== Settings ===== -->
+        <section class="view hidden" id="view-settings">
+            <div class="settings-layout">
+                <nav class="settings-nav" id="settingsNav">
+                    <a href="#s-brand">الهوية والشعار</a>
+                    <a href="#s-hero">القسم الرئيسي</a>
+                    <a href="#s-slides">الشرائح المتحركة</a>
+                    <a href="#s-banners">البانرات</a>
+                    <a href="#s-brands">الماركات</a>
+                    <a href="#s-contact">التواصل</a>
+                    <a href="#s-payment">الدفع</a>
+                    <a href="#s-shipping">الشحن</a>
+                    <a href="#s-cod">الدفع عند الاستلام</a>
+                    <a href="#s-coupons">الكوبونات</a>
+                    <a href="#s-bundles">العروض المجمعة</a>
+                    <a href="#s-policy">سياسة الإرجاع</a>
+                </nav>
+                <div class="settings-body">
+                    <div class="card" id="s-brand">
+                        <div class="card-head"><h3>الهوية والشعار</h3></div>
+                        <div class="form-grid">
+                            <div class="field"><span>شعار المتجر (يظهر في كل الصفحات)</span><div class="uploader" data-setting-image="logo"></div></div>
+                            <div class="field"><span>شعار صفحة تسجيل الدخول</span><div class="uploader" data-setting-image="loginLogo"></div></div>
+                            <label class="field"><span>عنوان صفحة تسجيل الدخول</span><input id="set_loginTitle" type="text" placeholder="VORA"></label>
+                        </div>
+                    </div>
+
+                    <div class="card" id="s-hero">
+                        <div class="card-head"><h3>القسم الرئيسي (Hero)</h3></div>
+                        <div class="form-grid">
+                            <label class="field"><span>الوسام (Badge)</span><input id="hero_badge" type="text" placeholder="وسام مميز"></label>
+                            <label class="field"><span>العنوان الرئيسي</span><input id="hero_title" type="text" placeholder="اكتشف تشكيلتنا الفاخرة"></label>
+                            <label class="field"><span>النص الفرعي (عربي)</span><textarea id="hero_subtitle_ar" rows="3"></textarea></label>
+                            <label class="field"><span>النص الفرعي (English)</span><textarea id="hero_subtitle_en" rows="3" dir="ltr"></textarea></label>
+                            <div class="field span-2"><span>صورة الخلفية (يفضل 1920×1080)</span><div class="uploader wide" data-setting-image="heroImage"></div></div>
+                        </div>
+                    </div>
+
+                    <div class="card" id="s-slides">
+                        <div class="card-head"><h3>الشرائح المتحركة</h3><span class="muted small">حتى 5 صور</span></div>
+                        <div class="thumbs" id="slideshowThumbs"></div>
+                    </div>
+
+                    <div class="card" id="s-banners">
+                        <div class="card-head"><h3>البانرات الإعلانية</h3><span class="muted small">3 بانرات تحت القسم الرئيسي</span></div>
+                        <div id="bannersEditor" class="stack"></div>
+                    </div>
+
+                    <div class="card" id="s-brands">
+                        <div class="card-head"><h3>شعارات الماركات</h3><button class="btn btn-ghost btn-sm" id="addBrandBtn">+ إضافة ماركة</button></div>
+                        <div id="brandsEditor" class="stack"></div>
+                    </div>
+
+                    <div class="card" id="s-contact">
+                        <div class="card-head"><h3>التواصل</h3></div>
+                        <div class="form-grid">
+                            <label class="field"><span>رقم الواتساب</span><input id="set_whatsapp" type="text" dir="ltr" placeholder="01XXXXXXXXX"></label>
+                            <label class="field"><span>البريد الإلكتروني</span><input id="set_email" type="email" dir="ltr" placeholder="info@vora.com"></label>
+                            <label class="field"><span>حساب الانستجرام</span><input id="set_instagram" type="text" dir="ltr" placeholder="v0ra.eg"></label>
+                        </div>
+                    </div>
+
+                    <div class="card" id="s-payment">
+                        <div class="card-head"><h3>الدفع (InstaPay)</h3></div>
+                        <div class="form-grid">
+                            <label class="field"><span>اسم الحساب</span><input id="set_instaName" type="text" placeholder="Vora Perfumes"></label>
+                            <label class="field"><span>الرقم</span><input id="set_instaNumber" type="text" dir="ltr" placeholder="01XXXXXXXXX"></label>
+                            <label class="field span-2"><span>ملاحظات</span><input id="set_instaNote" type="text" placeholder="يرجى إرسال إيصال الدفع على الواتساب"></label>
+                        </div>
+                    </div>
+
+                    <div class="card" id="s-shipping">
+                        <div class="card-head"><h3>أسعار الشحن (ج.م)</h3><span class="muted small">0 = شحن مجاني</span></div>
+                        <div class="gov-grid" id="shippingGrid"></div>
+                    </div>
+
+                    <div class="card" id="s-cod">
+                        <div class="card-head"><h3>الدفع عند الاستلام</h3>
+                            <div class="row gap-sm"><button class="link-btn" id="codAll">تحديد الكل</button><button class="link-btn" id="codNone">إلغاء الكل</button></div>
+                        </div>
+                        <div class="gov-grid" id="codGrid"></div>
+                    </div>
+
+                    <div class="card" id="s-coupons">
+                        <div class="card-head"><h3>كوبونات الخصم</h3><button class="btn btn-ghost btn-sm" id="addCouponBtn">+ كوبون</button></div>
+                        <div id="couponsEditor" class="stack"></div>
+                    </div>
+
+                    <div class="card" id="s-bundles">
+                        <div class="card-head"><h3>العروض المجمعة</h3><button class="btn btn-ghost btn-sm" id="addBundleBtn">+ عرض</button></div>
+                        <div id="bundlesEditor" class="stack"></div>
+                    </div>
+
+                    <div class="card" id="s-policy">
+                        <div class="card-head"><h3>سياسة الإرجاع</h3></div>
+                        <div class="form-grid">
+                            <label class="field"><span>عربي</span><textarea id="set_returnPolicyAr" rows="6"></textarea></label>
+                            <label class="field"><span>English</span><textarea id="set_returnPolicyEn" rows="6" dir="ltr"></textarea></label>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-head"><h3>نسخة احتياطية</h3></div>
+                        <p class="muted small">تحميل كل المنتجات والإعدادات من قاعدة البيانات كملف JSON على جهازك.</p>
+                        <button class="btn btn-ghost mt" id="backupBtn">تحميل نسخة احتياطية</button>
+                    </div>
+                </div>
+            </div>
+            <div class="savebar">
+                <span class="muted small" id="settingsDirty"></span>
+                <button class="btn btn-primary" id="saveSettingsBtn">حفظ الإعدادات</button>
+            </div>
+        </section>
+    </main>
+</div>
+
+<!-- ============ Product drawer ============ -->
+<div class="drawer-scrim hidden" id="productScrim"></div>
+<aside class="drawer hidden" id="productDrawer" aria-hidden="true">
+    <div class="drawer-head">
+        <h3 id="productDrawerTitle">منتج جديد</h3>
+        <button class="icon-btn" data-close-drawer="product"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <form class="drawer-body" id="productForm" novalidate>
+        <div class="field">
+            <span>صورة المنتج</span>
+            <div class="uploader big" id="productImageUploader"></div>
         </div>
+        <label class="field"><span>اسم المنتج <b class="req">*</b></span><input id="prodName" type="text" required placeholder="Vora Luxury Oud"></label>
+        <div class="form-grid">
+            <label class="field"><span>البراند</span><input id="prodVendor" type="text" list="vendorList" placeholder="VORA"><datalist id="vendorList"></datalist></label>
+            <label class="field"><span>الفئة</span>
+                <select id="prodGender"><option value="">بدون</option><option value="man">رجالي</option><option value="woman">حريمي</option><option value="unisex">للجنسين</option></select>
+            </label>
+            <label class="field"><span>الحجم</span>
+                <select id="prodSize">
+                    <option value="10ml">10 ml</option><option value="20ml">20 ml</option><option value="30ml">30 ml</option>
+                    <option value="50ml" selected>50 ml</option><option value="75ml">75 ml</option><option value="100ml">100 ml</option>
+                    <option value="150ml">150 ml</option><option value="200ml">200 ml</option>
+                </select>
+            </label>
+            <label class="field"><span>المخزون</span><input id="prodStock" type="number" min="0" value="50"></label>
+        </div>
+        <div class="form-grid">
+            <label class="field"><span>السعر (ج.م) <b class="req">*</b></span><input id="prodPrice" type="number" min="0" step="any" required placeholder="1250"></label>
+            <label class="field"><span>نسبة الخصم %</span><input id="prodDiscountPercent" type="number" min="0" max="95" placeholder="0"></label>
+            <label class="field span-2"><span>السعر قبل الخصم <small class="muted">(اختياري — بيتحسب تلقائي لو كتبت نسبة خصم)</small></span><input id="prodOriginalPrice" type="number" min="0" step="any"></label>
+        </div>
+        <p class="price-preview" id="pricePreview"></p>
 
-        <!-- Products Tab -->
-        <div id="products-tab" class="tab-content hidden">
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <!-- Product Form -->
-                <div class="bg-white rounded-xl shadow-sm border border-stone-200 p-6">
-                    <h3 class="font-bold text-stone-900 mb-4" id="formTitle" data-i18n="adminAddProduct"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg></h3>
-                    <div class="space-y-3">
-                        <div>
-                            <label class="block text-sm font-medium text-stone-700 mb-1" data-i18n="productName"></label>
-                            <input type="text" id="prodName" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm" placeholder="Vora Luxury Oud">
-                        </div>
-                        <div class="grid grid-cols-2 gap-3">
-                            <div>
-                                <label class="block text-sm font-medium text-stone-700 mb-1" data-i18n="category"></label>
-                                <select id="prodGender" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm bg-white">
-                                    <option value="" data-i18n="shopDefault"></option>
-                                    <option value="man" data-i18n="man"></option>
-                                    <option value="woman" data-i18n="woman"></option>
-                                    <option value="unisex" data-i18n="unisex"></option>
-                                </select>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-stone-700 mb-1" data-i18n="vendor"></label>
-                                <input type="text" id="prodVendor" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm" placeholder="Vendor name">
-                            </div>
-                        </div>
-                        <div class="grid grid-cols-2 gap-3">
-                            <div>
-                                <label class="block text-sm font-medium text-stone-700 mb-1" data-i18n="size"></label>
-                                <select id="prodSize" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm bg-white">
-                                    <option value="10ml">10 ml</option>
-                                    <option value="20ml">20 ml</option>
-                                    <option value="30ml">30 ml</option>
-                                    <option value="50ml" selected>50 ml</option>
-                                    <option value="75ml">75 ml</option>
-                                    <option value="100ml">100 ml</option>
-                                    <option value="150ml">150 ml</option>
-                                    <option value="200ml">200 ml</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-stone-700 mb-1" data-i18n="price"></label>
-                                <input type="number" id="prodPrice" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm" placeholder="1250">
-                            </div>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-stone-700 mb-2">خيارات المنتج (Variants)</label>
-                            <p class="text-xs text-stone-400 mb-2">مثلاً: بوكس 10 قطع × 500 ج / قطعة واحدة × 50 ج</p>
-                            <div id="variantsContainer" class="space-y-2"></div>
-                            <button type="button" onclick="addVariantRow()" class="mt-1 px-3 py-1.5 border-2 border-dashed border-stone-300 rounded-lg text-xs text-stone-400 hover:border-amber-500 hover:text-amber-600 transition w-full">+ إضافة خيار</button>
-                        </div>
-                        <div class="grid grid-cols-2 gap-3">
-                            <div>
-                                <label class="block text-sm font-medium text-stone-700 mb-1" data-i18n="originalPrice"></label>
-                                <input type="number" id="prodOriginalPrice" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm" placeholder="Original Price">
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-stone-700 mb-1" data-i18n="stock"></label>
-                                <input type="number" id="prodStock" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm" placeholder="50" value="50" min="0">
-                            </div>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-stone-700 mb-1" data-i18n="checkoutDiscount"></label>
-                            <div class="flex items-center gap-2">
-                                <input type="number" id="prodDiscountPercent" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm" placeholder="0" min="0" max="100">
-                                <span class="text-stone-400 text-sm">%</span>
-                            </div>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-stone-700 mb-2" data-i18n="sections"></label>
-                            <div class="flex flex-wrap gap-4">
-                                <label class="flex items-center gap-1.5 text-xs text-stone-600 cursor-pointer hover:text-amber-700">
-                                    <input type="checkbox" id="sct_bestSellers" checked class="w-4 h-4 text-amber-600 rounded"> <svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg> <span data-i18n="catBestsellers"></span>
-                                </label>
-                                <label class="flex items-center gap-1.5 text-xs text-stone-600 cursor-pointer hover:text-amber-700">
-                                    <input type="checkbox" id="sct_forHim" class="w-4 h-4 text-amber-600 rounded"> <svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L8 7h8l-4-5z"/><path d="M6 7h4l-2 15h4l-2-15"/><path d="M14 7h4l-2 15h4l-2-15"/></svg> For Him
-                                </label>
-                                <label class="flex items-center gap-1.5 text-xs text-stone-600 cursor-pointer hover:text-amber-700">
-                                    <input type="checkbox" id="sct_forHer" class="w-4 h-4 text-amber-600 rounded"> <svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2l3 5h2l-1 15h4l-1-15h2l3-5"/></svg> For Her
-                                </label>
-                                <label class="flex items-center gap-1.5 text-xs text-stone-600 cursor-pointer hover:text-amber-700">
-                                    <input type="checkbox" id="sct_unisex" class="w-4 h-4 text-amber-600 rounded"> <svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> Unisex
-                                </label>
-                                <label class="flex items-center gap-1.5 text-xs text-stone-600 cursor-pointer hover:text-amber-700">
-                                    <input type="checkbox" id="sct_newArrivals" class="w-4 h-4 text-amber-600 rounded"> <svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg> New Arrivals
-                                </label>
-                            </div>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-stone-700 mb-1">صورة المنتج</label>
-                            <div class="flex items-center gap-4">
-                                <label class="flex-1 cursor-pointer">
-                                    <input type="file" id="prodImageInput" accept="image/*" class="hidden" onchange="previewImage(event)">
-                                    <div id="uploadPlaceholder" class="w-full px-4 py-3 border-2 border-dashed border-stone-300 rounded-lg text-center text-sm text-stone-400 hover:border-amber-500 hover:text-amber-600 transition">
-                                        <svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> اختر صورة المنتج
-                                    </div>
-                                </label>
-                                <div id="imagePreview" class="hidden w-16 h-16 rounded-lg overflow-hidden border border-stone-200 flex-shrink-0 bg-stone-50">
-                                    <img id="previewImg" class="w-full h-full object-cover">
-                                </div>
-                            </div>
-                            <p class="text-xs text-stone-400 mt-1">يمكنك رفع صورة من جهازك بحجم أقصى 10 ميجابايت</p>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-stone-700 mb-1">الوصف</label>
-                            <textarea id="prodDesc" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm h-16 resize-none" placeholder="اكتب وصف مختصر للمنتج..." rows="3"></textarea>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-stone-700 mb-1">معلومات إضافية (Additional Information)</label>
-                            <textarea id="prodAdditionalInfo" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm h-20 resize-none" placeholder="أي تفاصيل إضافية عن المنتج..." rows="4"></textarea>
-                        </div>
-                        <div class="flex gap-2">
-                            <button id="saveProductBtn" onclick="saveProduct()" class="flex-1 py-3 bg-gradient-to-r from-amber-600 to-amber-700 text-white font-bold rounded-lg hover:shadow-lg transition text-sm uppercase tracking-wider">
-                                <svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> حفظ المنتج
-                            </button>
-                            <button id="cancelEditBtn" onclick="cancelEdit()" class="hidden px-4 py-3 border-2 border-stone-300 text-stone-600 font-bold rounded-lg hover:bg-stone-50 transition text-sm">إلغاء</button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Product List -->
-                <div class="bg-white rounded-xl shadow-sm border border-stone-200 p-6">
-                    <h3 class="font-bold text-stone-900 mb-4"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><line x1="8" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="14" y2="14"/><line x1="8" y1="18" x2="12" y2="18"/></svg> قائمة المنتجات</h3>
-                    <div class="flex gap-2 mb-3">
-                        <input id="productSearch" oninput="filterProductList()" class="flex-1 px-3 py-2 border border-stone-300 rounded-lg text-sm" placeholder="🔍 بحث بالاسم...">
-                        <select id="vendorFilter" onchange="filterProductList()" class="px-3 py-2 border border-stone-300 rounded-lg text-sm bg-white min-w-[120px]"></select>
-                    </div>
-                    <div id="productList" class="space-y-2 max-h-[600px] overflow-y-auto"></div>
-                </div>
+        <div class="field">
+            <span>الأقسام في الصفحة الرئيسية</span>
+            <div class="checks">
+                <label><input type="checkbox" value="best-sellers" name="sections"> الأكثر مبيعاً</label>
+                <label><input type="checkbox" value="new-arrivals" name="sections"> وصل حديثاً</label>
+                <label><input type="checkbox" value="for-him" name="sections"> For Him</label>
+                <label><input type="checkbox" value="for-her" name="sections"> For Her</label>
+                <label><input type="checkbox" value="unisex" name="sections"> Unisex</label>
             </div>
         </div>
 
-        <!-- Settings Tab -->
-        <div id="settings-tab" class="tab-content hidden">
-            <div class="space-y-6">
-                <!-- Logo Settings -->
-                <div class="bg-white rounded-xl shadow-sm border border-stone-200 p-6">
-                    <h3 class="font-bold text-stone-900 mb-4"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> إعدادات الشعار (Logo)</h3>
-                    <p class="text-xs text-stone-400 mb-3">ارفع شعار متجر VORA ليظهر في جميع الصفحات</p>
-                    <div class="flex items-center gap-4">
-                        <label class="flex-1 cursor-pointer">
-                            <input type="file" id="logoInput" accept="image/*" class="hidden" onchange="previewLogo(event)">
-                            <div id="logoUploadPlaceholder" class="w-full px-4 py-3 border-2 border-dashed border-stone-300 rounded-lg text-center text-sm text-stone-400 hover:border-amber-500 hover:text-amber-600 transition">
-                                <svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> اختر صورة الشعار
-                            </div>
-                        </label>
-                        <div id="logoPreview" class="hidden w-20 h-20 rounded-lg overflow-hidden border border-stone-200 flex-shrink-0 bg-stone-50 flex items-center justify-center p-1">
-                            <img id="logoPreviewImg" class="max-w-full max-h-full object-contain">
-                        </div>
-                    </div>
-                </div>
+        <label class="field"><span>الوصف</span><textarea id="prodDesc" rows="3" placeholder="وصف مختصر للمنتج..."></textarea></label>
+        <label class="field"><span>معلومات إضافية</span><textarea id="prodAdditionalInfo" rows="3" placeholder="المكونات، الثبات، الفوحان..."></textarea></label>
 
-                <!-- Payment Settings -->
-                <div class="bg-white rounded-xl shadow-sm border border-stone-200 p-6">
-                    <h3 class="font-bold text-stone-900 mb-4"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M3 10h18"/><path d="M5 6l7-3 7 3"/><path d="M4 10v11"/><path d="M20 10v11"/></svg> إعدادات الدفع</h3>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-sm font-medium text-stone-700 mb-1">اسم حساب InstaPay</label>
-                            <input type="text" id="set_instaName" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm" placeholder="مثال: Vora Perfumes">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-stone-700 mb-1">رقم InstaPay</label>
-                            <input type="text" id="set_instaNumber" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm" dir="ltr" placeholder="01XXXXXXXXX">
-                        </div>
-                        <div class="md:col-span-2">
-                            <label class="block text-sm font-medium text-stone-700 mb-1">ملاحظات InstaPay</label>
-                            <input type="text" id="set_instaNote" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm" placeholder="مثال: يرجى إرسال إيصال الدفع عبر واتساب">
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Login Logo -->
-                <div class="bg-white rounded-xl shadow-sm border border-stone-200 p-6">
-                    <h3 class="font-bold text-stone-900 mb-4"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> إعدادات صفحة تسجيل الدخول</h3>
-                    <div class="space-y-3">
-                        <div>
-                            <label class="block text-sm font-medium text-stone-700 mb-1">عنوان صفحة تسجيل الدخول (شعار VORA)</label>
-                            <input type="text" id="set_loginTitle" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm" placeholder="VORA">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-stone-700 mb-1">اختر صورة شعار تسجيل الدخول</label>
-                            <div class="flex items-center gap-4">
-                                <label class="flex-1 cursor-pointer">
-                                    <input type="file" id="loginLogoInput" accept="image/*" class="hidden" onchange="previewLoginLogo(event)">
-                                    <div id="loginLogoUploadPlaceholder" class="w-full px-4 py-3 border-2 border-dashed border-stone-300 rounded-lg text-center text-sm text-stone-400 hover:border-amber-500 hover:text-amber-600 transition">
-                                        <svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> اختر صورة الشعار
-                                    </div>
-                                </label>
-                                <div id="loginLogoPreview" class="hidden w-20 h-20 rounded-lg overflow-hidden border border-stone-200 flex-shrink-0 bg-stone-50 flex items-center justify-center p-1">
-                                    <img id="loginLogoPreviewImg" class="max-w-full max-h-full object-contain">
-                                </div>
-                            </div>
-                            <p class="text-xs text-stone-400 mt-1">يظهر الشعار في صفحة تسجيل الدخول فقط</p>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Coupon Settings -->
-                <div class="bg-white rounded-xl shadow-sm border border-stone-200 p-6">
-                    <h3 class="font-bold text-stone-900 mb-4"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/></svg> إعدادات الكوبونات</h3>
-                    <p class="text-xs text-stone-400 mb-3">أضف كود خصم للعملاء (مثال: VORA10 = خصم 10%)</p>
-                    <div id="couponsContainer" class="space-y-2"></div>
-                    <button onclick="addCouponField()" class="mt-2 px-4 py-2 border-2 border-dashed border-stone-300 rounded-lg text-sm text-stone-400 hover:border-amber-500 hover:text-amber-600 transition w-full"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> إضافة كوبون جديد</button>
-                </div>
-
-                <!-- WhatsApp & Email -->
-                <div class="bg-white rounded-xl shadow-sm border border-stone-200 p-6">
-                    <h3 class="font-bold text-stone-900 mb-4"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> إعدادات التواصل</h3>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-sm font-medium text-stone-700 mb-1">رقم الواتساب (للاستفسارات والطلبات)</label>
-                            <input type="text" id="set_whatsapp" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm" dir="ltr" placeholder="01XXXXXXXXX">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-stone-700 mb-1">البريد الإلكتروني للمتجر</label>
-                            <input type="email" id="set_email" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm" dir="ltr" placeholder="info@vora.com">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-stone-700 mb-1">حساب الانستجرام</label>
-                            <input type="text" id="set_instagram" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm" dir="ltr" placeholder="v0ra.eg">
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Hero Section Settings -->
-                <div class="bg-white rounded-xl shadow-sm border border-stone-200 p-6">
-                    <h3 class="font-bold text-stone-900 mb-4"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg> القسم الرئيسي (Hero Section)</h3>
-                    <div class="space-y-3">
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            <div>
-                                <label class="block text-sm font-medium text-stone-700 mb-1">وسام المميزات (Badge)</label>
-                                <input type="text" id="hero_badge" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm" placeholder="وسام مميز">
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-stone-700 mb-1">العنوان الرئيسي</label>
-                                <input type="text" id="hero_title" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm" placeholder="اكتشف تشكيلتنا الفاخرة">
-                            </div>
-                        </div>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            <div>
-                                <label class="block text-sm font-medium text-stone-700 mb-1">النص الفرعي (عربي)</label>
-                                <textarea id="hero_subtitle_ar" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm h-16 resize-none" placeholder="عطور فاخرة تجمع بين الأصالة والحداثة..." rows="2"></textarea>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-stone-700 mb-1">النص الفرعي (English)</label>
-                                <textarea id="hero_subtitle_en" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm h-16 resize-none" placeholder="Luxury perfumes blending authenticity and modernity..." rows="2"></textarea>
-                            </div>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-stone-700 mb-1">صورة الخلفية (يُفضل 1920×1080)</label>
-                            <div class="flex items-center gap-4">
-                                <label class="flex-1 cursor-pointer">
-                                    <input type="file" id="heroImageInput" accept="image/*" class="hidden" onchange="previewHeroImage(event)">
-                                    <div id="heroUploadPlaceholder" class="w-full px-4 py-3 border-2 border-dashed border-stone-300 rounded-lg text-center text-sm text-stone-400 hover:border-amber-500 hover:text-amber-600 transition">
-                                        <svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> اختر صورة الخلفية
-                                    </div>
-                                </label>
-                                <div id="heroImagePreview" class="hidden w-20 h-20 rounded-lg overflow-hidden border border-stone-200 flex-shrink-0 bg-stone-50 relative">
-                                    <img id="heroPreviewImg" class="w-full h-full object-cover">
-                                    <button onclick="removeHeroImage()" class="absolute top-0 right-0 w-5 h-5 bg-red-600 text-white rounded-full text-[10px] flex items-center justify-center hover:bg-red-700 transition"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-                                </div>
-                            </div>
-                            <p class="text-xs text-stone-400 mt-1">يمكنك رفع صورة خلفية عالية الدقة</p>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Slideshow Settings -->
-                <div class="bg-white rounded-xl shadow-sm border border-stone-200 p-6">
-                    <h3 class="font-bold text-stone-900 mb-4"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> إعدادات الشرائح المتحركة (Slideshow)</h3>
-                    <p class="text-xs text-stone-400 mb-3">يمكنك إضافة صور متعددة لعرضها كشرائح متحركة. أقصى عدد 5 صور.</p>
-                    <div id="slideshowImagesContainer" class="flex flex-wrap gap-3 mb-3"></div>
-                    <div>
-                        <label class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 border-2 border-dashed border-stone-300 rounded-lg text-sm text-stone-400 hover:border-amber-500 hover:text-amber-600 transition">
-                            <svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> إضافة صورة
-                            <input type="file" id="slideshowImageInput" accept="image/*" class="hidden" onchange="addSlideshowImages(event)">
-                        </label>
-                    </div>
-                </div>
-
-                <!-- Banner Grid Settings -->
-                <div class="bg-white rounded-xl shadow-sm border border-stone-200 p-6">
-                    <h3 class="font-bold text-stone-900 mb-4"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5"/><line x1="12" y1="22" x2="12" y2="15.5"/><line x1="22" y1="8.5" x2="12" y2="15.5"/><line x1="2" y1="8.5" x2="12" y2="15.5"/></svg> إعدادات البانرات الإعلانية (Banner Grid)</h3>
-                    <p class="text-xs text-stone-400 mb-3">يمكنك إضافة 3 بانرات إعلانية تظهر أسفل القسم الرئيسي</p>
-                    <div id="bannersSettingsContainer"></div>
-                </div>
-
-                <!-- Shipping Rates -->
-                <div class="bg-white rounded-xl shadow-sm border border-stone-200 p-6">
-                    <h3 class="font-bold text-stone-900 mb-4"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg> إعدادات الشحن للمحافظات</h3>
-                    <p class="text-xs text-stone-400 mb-3">قيم الشحن الافتراضية (ج.م). اترك 0 للشحن المجاني.</p>
-                    <div id="shippingRatesGrid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3"></div>
-                </div>
-
-                <!-- COD Governorates -->
-                <div class="bg-white rounded-xl shadow-sm border border-stone-200 p-6">
-                    <h3 class="font-bold text-stone-900 mb-4"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg> إعدادات الدفع عند الاستلام للمحافظات (COD)</h3>
-                    <p class="text-xs text-stone-400 mb-3">اختر المحافظات المتاح فيها الدفع عند الاستلام</p>
-                    <div id="codGrid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2"></div>
-                </div>
-
-                <!-- Brand Images -->
-                <div class="bg-white rounded-xl shadow-sm border border-stone-200 p-6">
-                    <h3 class="font-bold text-stone-900 mb-4"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/></svg> شعارات الماركات (Brand Images)</h3>
-                    <p class="text-xs text-stone-400 mb-3">أضف شعارات ماركات لعرضها في قسم "الماركات" في الصفحة الرئيسية.</p>
-                    <div id="brandsContainer" class="space-y-3"></div>
-                    <button onclick="addBrandField()" class="mt-2 px-4 py-2 border-2 border-dashed border-stone-300 rounded-lg text-sm text-stone-400 hover:border-amber-500 hover:text-amber-600 transition w-full"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> إضافة ماركة</button>
-                </div>
-
-                <!-- Bundle Offers -->
-                <div class="bg-white rounded-xl shadow-sm border border-stone-200 p-6">
-                    <h3 class="font-bold text-stone-900 mb-4"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg> إعدادات العروض المجمعة (Bundle Offers)</h3>
-                    <p class="text-xs text-stone-400 mb-3">أنشئ عرضاً مجمعاً على مجموعة من المنتجات. استخدم IDs المنتجات المتاحة.</p>
-                    <div id="bundlesContainer" class="space-y-3"></div>
-                    <button onclick="addBundleField()" class="mt-2 px-4 py-2 border-2 border-dashed border-stone-300 rounded-lg text-sm text-stone-400 hover:border-amber-500 hover:text-amber-600 transition w-full"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> إضافة عرض مجمع</button>
-                </div>
-
-                <!-- Return Policy -->
-                <div class="bg-white rounded-xl shadow-sm border border-stone-200 p-6">
-                    <h3 class="font-bold text-stone-900 mb-4"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg> إعدادات سياسة الإرجاع</h3>
-                    <p class="text-xs text-stone-400 mb-3">هذه السياسة تظهر في صفحة سياسة الإرجاع. عدلها بما يتناسب مع متجرك.</p>
-                    <div class="space-y-3">
-                        <div>
-                            <label class="block text-sm font-medium text-stone-700 mb-1">النسخة العربية</label>
-                            <textarea id="set_returnPolicyAr" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm h-24 resize-none" placeholder="اكتب سياسة الإرجاع بالعربية..." rows="4"></textarea>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-stone-700 mb-1">النسخة الإنجليزية</label>
-                            <textarea id="set_returnPolicyEn" class="w-full px-4 py-2.5 border border-stone-300 rounded-lg focus:ring-2 focus:ring-amber-500 text-sm h-24 resize-none" placeholder="Write the return policy in English..." rows="4"></textarea>
-                        </div>
-                    </div>
-                </div>
-
-                <button onclick="saveSettings()" class="w-full py-3 bg-gradient-to-r from-amber-600 to-amber-700 text-white font-bold rounded-lg hover:shadow-lg transition">
-                    <svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> حفظ الإعدادات
-                </button>
-                <button onclick="downloadBackup()" class="w-full py-3 bg-gradient-to-r from-blue-600 to-blue-700 text-white font-bold rounded-lg hover:shadow-lg transition mt-3">
-                    <svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> تحميل نسخة احتياطية (للحفظ على جهازك)
-                </button>
-                <p class="text-xs text-stone-400 mt-2">جميع الإعدادات السابقة يتم حفظها في متصفحك المحلي. لمزيد من الأمان، يمكنك ربطها بقاعدة Firestore؟ توجه إلى إعدادات المتجر لحل هذه المشكلة.</p>
-            </div>
+        <div class="field">
+            <div class="row between"><span>خيارات المنتج (Variants)</span><button type="button" class="link-btn" id="addVariantBtn">+ إضافة خيار</button></div>
+            <p class="muted small">مثال: بوكس 10 قطع × 500 ج / قطعة واحدة × 50 ج</p>
+            <div id="variantsEditor" class="stack"></div>
         </div>
 
+        <label class="switch-row">
+            <input type="checkbox" id="prodActive" checked>
+            <span class="switch"></span>
+            <span><b>ظاهر في المتجر</b><small class="muted"> — اقفله لو عايز تخفي المنتج من غير ما تمسحه</small></span>
+        </label>
+        <p class="form-error hidden" id="productFormError"></p>
+    </form>
+    <div class="drawer-foot">
+        <button class="btn btn-ghost" data-close-drawer="product">إلغاء</button>
+        <button class="btn btn-primary" id="saveProductBtn">حفظ المنتج</button>
     </div>
+</aside>
 
-    <!-- Order Details Modal -->
-    <div id="orderDetailsModal" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50">
-        <div class="bg-white rounded-2xl max-w-lg w-full mx-4 shadow-2xl max-h-[80vh] overflow-y-auto">
-            <div class="sticky top-0 bg-white p-6 border-b border-stone-200 flex justify-between items-center">
-                <h3 class="text-lg font-bold text-stone-900"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16 2 16M18 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M10 10 h4 v4 h-4 z"/></svg> تفاصيل الطلب</h3>
-                <button onclick="closeOrderDetails()" class="text-2xl text-stone-400 hover:text-stone-900 transition"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-            </div>
-            <div id="orderDetailsBody" class="p-6 space-y-4"></div>
+<!-- ============ Order drawer ============ -->
+<div class="drawer-scrim hidden" id="orderScrim"></div>
+<aside class="drawer hidden" id="orderDrawer" aria-hidden="true">
+    <div class="drawer-head">
+        <h3>تفاصيل الطلب <small class="muted" id="orderDrawerId" dir="ltr"></small></h3>
+        <button class="icon-btn" data-close-drawer="order"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <div class="drawer-body" id="orderDrawerBody"></div>
+    <div class="drawer-foot">
+        <button class="btn btn-danger-ghost" id="deleteOrderBtn">حذف الطلب</button>
+        <button class="btn btn-primary" id="saveOrderBtn">حفظ التغييرات</button>
+    </div>
+</aside>
+
+<!-- ============ Confirm + toasts ============ -->
+<div class="modal-scrim hidden" id="confirmModal">
+    <div class="modal">
+        <h3 id="confirmTitle">تأكيد</h3>
+        <p id="confirmText" class="muted"></p>
+        <div class="modal-actions">
+            <button class="btn btn-ghost" id="confirmNo">إلغاء</button>
+            <button class="btn btn-danger" id="confirmYes">تأكيد</button>
         </div>
     </div>
+</div>
+<div class="toasts" id="toasts"></div>
 
-    <div id="messageBox" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50">
-        <div class="bg-white rounded-2xl p-8 max-w-xs w-full text-center shadow-2xl space-y-4">
-            <div id="messageIcon" class="flex justify-center text-4xl mb-2"></div>
-            <p id="messageText" class="text-lg font-medium text-stone-800"></p>
-            <button onclick="hideMessage()" class="w-full py-2.5 bg-amber-600 text-white rounded-lg font-semibold hover:bg-amber-700 transition">إغلاق</button>
-        </div>
-    </div>
-
-    <script type="module" src="admin.js"></script>
-    <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js');}</script>
+<script type="module" src="admin.js"></script>
 </body>
 </html>

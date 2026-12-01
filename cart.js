@@ -119,7 +119,7 @@ window.submitOrder = async function() {
         subtotal: Math.round(totalAmount),
         shippingCost: 0,
         discount: '',
-        status: t('statusPending'),
+        status: 'قيد المراجعة',
         orderDate: new Date().toISOString(),
         date: new Date().toLocaleString('ar-EG')
     };

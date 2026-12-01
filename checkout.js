@@ -16,6 +16,8 @@ const DEFAULT_SHIPPING = {
 let stripe, elements, cardElement;
 
 async function initStripe() {
+    // Card payments are disabled; never let a Stripe load failure break checkout.
+    if (typeof Stripe === 'undefined' || !document.getElementById('card-element')) return;
     stripe = Stripe('pk_test_4eC39HqLyjWDarhtT1ZIdwO7');
     elements = stripe.elements();
     cardElement = elements.create('card', {
@@ -32,8 +34,9 @@ async function initStripe() {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+    loadCartItems();
     await loadSettingsFromCloud();
-    initStripe();
+    try { initStripe(); } catch (e) { console.warn('Stripe unavailable:', e); }
     loadCartItems();
     setupPaymentMethodListeners();
     loadInstapayInfo();
@@ -78,13 +81,27 @@ function loadCartItems() {
     if (appliedDiscount > 0) {
         updateTotalsWithDiscount();
     } else {
-        updateTotals(total, 0);
+        const gov = document.getElementById('governorate')?.value;
+        const rates = getShippingRates();
+        updateTotals(total, gov && rates[gov] ? rates[gov] : 0);
     }
 }
 
 function getShippingRates() {
-    try { return JSON.parse(localStorage.getItem('vora_shipping')) || DEFAULT_SHIPPING; }
-    catch { return DEFAULT_SHIPPING; }
+    // Admin-configured rates come from the cloud settings (cached by sheets-service).
+    try {
+        const s = JSON.parse(localStorage.getItem('vora_settings')) || {};
+        if (s.shipping && Object.keys(s.shipping).length) return { ...DEFAULT_SHIPPING, ...s.shipping };
+        return JSON.parse(localStorage.getItem('vora_shipping')) || DEFAULT_SHIPPING;
+    } catch { return DEFAULT_SHIPPING; }
+}
+
+function getCodGovernorates() {
+    try {
+        const s = JSON.parse(localStorage.getItem('vora_settings')) || {};
+        if (Array.isArray(s.codGovernorates)) return s.codGovernorates;
+    } catch { /* ignore */ }
+    return null; // not configured → allow everywhere
 }
 
 window.updateShipping = function() {
@@ -198,6 +215,13 @@ window.submitOrder = async function() {
         const rates = getShippingRates();
         const shippingCost = rates[gov] || 0;
         const cart = JSON.parse(localStorage.getItem('vora_cart')) || [];
+        if (!cart.length) { showMessage(t('cartEmpty')); showLoading(false); return; }
+        const codGovs = getCodGovernorates();
+        if (paymentMethod === 'cod' && codGovs && codGovs.length && !codGovs.includes(gov)) {
+            showMessage(getLang() === 'ar' ? '⚠️ الدفع عند الاستلام غير متاح في هذه المحافظة. اختر InstaPay أو فودافون كاش.' : '⚠️ Cash on delivery is not available in this governorate. Please choose InstaPay or Vodafone Cash.');
+            showLoading(false);
+            return;
+        }
         const subtotal = cart.reduce((s, i) => s + (i.price * i.qty), 0);
         const discountAmount = subtotal * (appliedDiscount / 100);
         const total = subtotal + shippingCost - discountAmount;
@@ -215,7 +239,7 @@ window.submitOrder = async function() {
             discount: appliedDiscount > 0 ? `${appliedDiscount}%` : '',
             orderDate: new Date().toISOString(),
             date: new Date().toLocaleString(getLang() === 'ar' ? 'ar-EG' : 'en-US'),
-            status: t('statusPending'),
+            status: 'قيد المراجعة',
             userEmail: document.getElementById('customerEmail').value.trim()
         };
         if (paymentMethod === 'card') {

@@ -1,1120 +1,1050 @@
-﻿import Icon from './icons.js';
-import { getProducts, getOrders, addProduct, updateProduct, deleteProduct, uploadImageToStorage, getSettingsFromFirestore, saveSettingsToFirestore, getUserFromFirestore } from "./sheets-service.js";
-import { showMessage, hideMessage, db } from "./firebase-config.js";
-import { doc, updateDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
-import { escapeHTML } from "./security-utils.js";
+// VORA Admin Panel
+import {
+    getProducts, addProduct, updateProduct, deleteProduct, uploadImageToStorage,
+    getOrders, updateOrder, deleteOrder,
+    getSettingsFromFirestore, saveSettingsToFirestore,
+    getAdminStatus, waitForAuth, explainError
+} from "./sheets-service.js";
+import { auth, signInWithEmailAndPassword, signOut, usernameToEmail } from "./firebase-config.js";
+import { escapeHTML as esc } from "./security-utils.js";
 
-const ALL_GOVERNORATES = [
+// =====================================================================
+// constants
+// =====================================================================
+const GOVERNORATES = [
     "القاهرة", "الجيزة", "الإسكندرية", "الدقهلية", "الشرقية", "القليوبية",
     "كفر الشيخ", "الغربية", "المنوفية", "البحيرة", "الإسماعيلية", "السويس",
     "بني سويف", "الفيوم", "المنيا", "أسيوط", "سوهاج", "قنا", "الأقصر",
     "أسوان", "البحر الأحمر", "الوادي الجديد", "مطروح", "شمال سيناء",
     "جنوب سيناء", "دمياط", "بورسعيد"
 ];
-
 const DEFAULT_SHIPPING = {
-    "القاهرة": 50, "الجيزة": 50, "الإسكندرية": 70, "الدقهلية": 80,
-    "الشرقية": 80, "القليوبية": 60, "كفر الشيخ": 80, "الغربية": 80,
-    "المنوفية": 80, "البحيرة": 80, "الإسماعيلية": 90, "السويس": 90,
-    "بني سويف": 100, "الفيوم": 100, "المنيا": 120, "أسيوط": 130,
-    "سوهاج": 130, "قنا": 140, "الأقصر": 150, "أسوان": 160,
-    "البحر الأحمر": 150, "الوادي الجديد": 200, "مطروح": 150,
-    "شمال سيناء": 180, "جنوب سيناء": 180, "دمياط": 80, "بورسعيد": 90
+    "القاهرة": 50, "الجيزة": 50, "الإسكندرية": 70, "الدقهلية": 80, "الشرقية": 80, "القليوبية": 60,
+    "كفر الشيخ": 80, "الغربية": 80, "المنوفية": 80, "البحيرة": 80, "الإسماعيلية": 90, "السويس": 90,
+    "بني سويف": 100, "الفيوم": 100, "المنيا": 120, "أسيوط": 130, "سوهاج": 130, "قنا": 140, "الأقصر": 150,
+    "أسوان": 160, "البحر الأحمر": 150, "الوادي الجديد": 200, "مطروح": 150, "شمال سيناء": 180,
+    "جنوب سيناء": 180, "دمياط": 80, "بورسعيد": 90
+};
+const DEFAULT_BANNERS = [
+    { tag: '🧬 جديد', title: 'أحدث العطور', subtitle: 'اكتشف تشكيلتنا الجديدة كلياً', link: 'shop.html', tagStyle: '' },
+    { tag: '🔥 تخفيضات', title: 'عروض خاصة', subtitle: 'خصم يصل إلى 50% على تشكيلة محددة', link: 'shop.html', tagStyle: 'background:linear-gradient(135deg,#dc2626,#b91c1c);' },
+    { tag: '🎁 هدايا', title: 'مجموعات الهدايا', subtitle: 'هدية فاخرة تناسب كل مناسبة', link: 'shop.html', tagStyle: '' }
+];
+const STATUSES = [
+    { v: 'قيد المراجعة', cls: 'b-warn' },
+    { v: 'قيد التجهيز', cls: 'b-info' },
+    { v: 'تم الشحن', cls: 'b-brand' },
+    { v: 'تم التسليم', cls: 'b-ok' },
+    { v: 'ملغي', cls: 'b-bad' }
+];
+const STATUS_EN = { 'Pending Review': 'قيد المراجعة', 'Pending': 'قيد المراجعة', 'Processing': 'قيد التجهيز', 'Shipped': 'تم الشحن', 'Delivered': 'تم التسليم', 'Cancelled': 'ملغي', 'Canceled': 'ملغي' };
+const SECTION_LABELS = { 'best-sellers': 'الأكثر مبيعاً', 'new-arrivals': 'وصل حديثاً', 'for-him': 'For Him', 'for-her': 'For Her', 'unisex': 'Unisex' };
+const PAYMENT_LABELS = { cod: 'عند الاستلام', instapay: 'InstaPay', vodafone: 'فودافون كاش', card: 'بطاقة' };
+const LOW_STOCK = 5;
+
+const ICON = {
+    bottle: '<svg viewBox="0 0 24 24"><path d="M9 3h6v3l2 2v12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V8l2-2z"/><line x1="9" y1="12" x2="15" y2="12"/></svg>',
+    edit: '<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+    copy: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+    trash: '<svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
+    eye: '<svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+    eyeOff: '<svg viewBox="0 0 24 24"><path d="M17.9 17.9A10 10 0 0 1 12 20c-7 0-11-8-11-8a18 18 0 0 1 5.1-5.9M9.9 4.2A9 9 0 0 1 12 4c7 0 11 8 11 8a18 18 0 0 1-2.2 3.2"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
+    ext: '<svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+    x: '<svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+    upload: '<svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+    image: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
+    check: '<svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>',
+    alert: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+    bag: '<svg viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',
+    money: '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>',
+    clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+    wa: '<svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.5A8.4 8.4 0 1 1 21 11.5z"/></svg>',
+    phone: '<svg viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>',
+    link: '<svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>',
 };
 
-let userData;
-try { userData = JSON.parse(localStorage.getItem('vora_user')); } catch (e) { userData = null; }
+// =====================================================================
+// state + utils
+// =====================================================================
+const state = {
+    products: [], orders: [], settings: {},
+    ordersLoaded: false, productsLoaded: false, settingsLoaded: false,
+    orderFilter: 'all', settingsDirty: false, admin: null
+};
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+const money = n => `${Math.round(Number(n) || 0).toLocaleString('en-US')} ج.م`;
+const num = v => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+const normStatus = s => STATUS_EN[s] || s || 'قيد المراجعة';
+const statusCls = s => (STATUSES.find(x => x.v === normStatus(s)) || { cls: 'b-muted' }).cls;
+const isHttp = u => typeof u === 'string' && /^https?:\/\//.test(u);
 
-if (userData && (userData.uid || userData.username)) {
-    const lookup = userData.uid || userData.username;
-    getUserFromFirestore(lookup).then(liveUser => {
-        if (liveUser && liveUser.role !== 'admin' && liveUser.role !== 'manager') {
-            localStorage.removeItem('vora_user');
-            window.location.href = "home.html";
-        } else if (!liveUser && userData.uid) {
-            // Auto-create Firestore user doc with admin role for the current user
-            setDoc(doc(db, "users", userData.uid), {
-                uid: userData.uid,
-                username: (userData.username || '').toLowerCase(),
-                role: 'admin',
-                email: userData.email || '',
-                createdAt: new Date().toISOString()
-            }).then(() => {
-                userData.role = 'admin';
-                localStorage.setItem('vora_user', JSON.stringify(userData));
-            }).catch(() => {});
+function fmtDate(o) {
+    const d = o.orderDate ? new Date(o.orderDate) : (o.createdAt ? new Date(o.createdAt) : null);
+    if (d && !isNaN(d)) return d.toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return o.date || '—';
+}
+function orderTime(o) {
+    const d = new Date(o.orderDate || o.createdAt || 0);
+    return isNaN(d) ? 0 : d.getTime();
+}
+
+function toast(msg, type = 'info', ms = 4200) {
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.innerHTML = `${type === 'ok' ? ICON.check : type === 'bad' ? ICON.alert : ''}<span>${esc(msg)}</span><button class="x">${ICON.x}</button>`;
+    $('#toasts').appendChild(el);
+    const kill = () => el.remove();
+    el.querySelector('.x').onclick = kill;
+    setTimeout(kill, type === 'bad' ? Math.max(ms, 7000) : ms);
+}
+
+function confirmDialog(title, text, okLabel = 'حذف') {
+    return new Promise(resolve => {
+        const m = $('#confirmModal');
+        $('#confirmTitle').textContent = title;
+        $('#confirmText').textContent = text;
+        $('#confirmYes').textContent = okLabel;
+        m.classList.remove('hidden');
+        const done = v => { m.classList.add('hidden'); $('#confirmYes').onclick = $('#confirmNo').onclick = m.onclick = null; resolve(v); };
+        $('#confirmYes').onclick = () => done(true);
+        $('#confirmNo').onclick = () => done(false);
+        m.onclick = e => { if (e.target === m) done(false); };
+    });
+}
+
+function busy(btn, on) {
+    if (!btn) return;
+    btn.disabled = on;
+    btn.classList.toggle('loading', on);
+}
+
+function download(name, content, type) {
+    const blob = new Blob([content], { type });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// =====================================================================
+// image uploader component
+// =====================================================================
+const pendingUploads = new Set();
+
+function createUploader(el, { value = '', label = 'اضغط أو اسحب صورة هنا', hint = 'JPG / PNG / WEBP — حتى 10MB', onChange } = {}) {
+    let current = value || '';
+    el.innerHTML = `
+        <div class="preview hidden"><img alt=""><button type="button" class="rm" title="إزالة">${ICON.x}</button><div class="state hidden"></div><div class="bar hidden"><i></i></div></div>
+        <div class="drop">${ICON.upload}<b>${esc(label)}</b><small>${esc(hint)}</small></div>
+        <input type="file" accept="image/*">`;
+    const preview = $('.preview', el), img = $('img', preview), drop = $('.drop', el), input = $('input', el);
+    const stateEl = $('.state', preview), bar = $('.bar', preview), barI = $('i', bar);
+
+    const render = () => {
+        preview.classList.toggle('hidden', !current);
+        if (current) img.src = current;
+        $('b', drop).textContent = current ? 'تغيير الصورة' : label;
+    };
+    const handle = async file => {
+        if (!file || !file.type.startsWith('image/')) return toast('الملف ده مش صورة', 'bad');
+        if (file.size > 10 * 1024 * 1024) return toast('الصورة أكبر من 10MB', 'bad');
+        const before = current;
+        const localUrl = URL.createObjectURL(file);
+        img.src = localUrl; preview.classList.remove('hidden');
+        stateEl.textContent = 'جاري الرفع...'; stateEl.classList.remove('hidden');
+        bar.classList.remove('hidden'); barI.style.width = '0';
+        const job = uploadImageToStorage(file, p => { barI.style.width = p + '%'; stateEl.textContent = p + '%'; });
+        pendingUploads.add(job);
+        try {
+            current = await job;
+            onChange && onChange(current);
+        } catch (e) {
+            current = before;
+            toast(explainError(e), 'bad');
+        } finally {
+            pendingUploads.delete(job);
+            stateEl.classList.add('hidden'); bar.classList.add('hidden');
+            URL.revokeObjectURL(localUrl);
+            render();
         }
-    }).catch(() => {});
+    };
+    drop.onclick = () => input.click();
+    input.onchange = () => { handle(input.files[0]); input.value = ''; };
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+    drop.ondragleave = () => drop.classList.remove('over');
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); handle(e.dataTransfer.files[0]); };
+    $('.rm', preview).onclick = () => { current = ''; render(); onChange && onChange(''); };
+    render();
+    return { get: () => current, set: v => { current = v || ''; render(); } };
 }
 
-let editingProductId = null; 
-let uploadedImageData = ""; // سيحتفظ برابط الصورة الحالي عند التعديل
-window.selectedProductFile = null; // سيخزن كائن ملف الصورة المرفوع حالياً
+async function waitUploads() {
+    if (!pendingUploads.size) return;
+    toast('مستني الصور تخلص رفع...');
+    await Promise.allSettled([...pendingUploads]);
+}
 
-let uploadedHeroImage = "";
-let uploadedLogo = "";
-let uploadedLoginLogo = "";
-let slideshowImages = [];
-let uploadedBannerImages = ["", "", ""];
+// =====================================================================
+// auth gate
+// =====================================================================
+function showGate(which) {
+    $('#authGate').classList.remove('hidden');
+    $('#app').classList.add('hidden');
+    ['gateLoading', 'gateLogin', 'gateDenied'].forEach(id => $('#' + id).classList.toggle('hidden', id !== which));
+}
 
-window.previewHeroImage = async function(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { showMessage(t('adminImgTooLarge')); return; }
-    const reader = new FileReader();
-    reader.onload = function(ev) {
-        document.getElementById('heroPreviewImg').src = ev.target.result;
-        document.getElementById('heroImagePreview').classList.remove('hidden');
-        document.getElementById('heroUploadPlaceholder').innerHTML = '⏳ جاري الرفع...';
-    };
-    reader.readAsDataURL(file);
+async function checkAccess() {
+    showGate('gateLoading');
+    const user = await waitForAuth(8000);
+    if (!user) return showGate('gateLogin');
+    const status = await getAdminStatus();
+    state.admin = status;
+    if (!status.isAdmin) {
+        $('#deniedUid').textContent = status.uid;
+        return showGate('gateDenied');
+    }
+    $('#authGate').classList.add('hidden');
+    $('#app').classList.remove('hidden');
+    const name = (status.email || '').replace(/@vora\.app$/, '') || 'admin';
+    $('#userName').textContent = name;
+    $('#userAvatar').textContent = name.charAt(0);
+    $('#userRole').textContent = status.role === 'manager' ? 'مدير' : 'أدمن';
+    try { localStorage.setItem('vora_user', JSON.stringify({ uid: status.uid, email: status.email, username: name, role: status.role || 'admin' })); } catch { /* ignore */ }
+    startApp();
+}
+
+$('#gateLogin').addEventListener('submit', async e => {
+    e.preventDefault();
+    const user = $('#loginUser').value.trim();
+    const pass = $('#loginPass').value;
+    const err = $('#loginError');
+    err.classList.add('hidden');
+    if (!user || !pass) return;
+    const btn = $('#loginBtn');
+    busy(btn, true);
     try {
-        uploadedHeroImage = await uploadImageToStorage(file);
-        document.getElementById('heroUploadPlaceholder').innerHTML = '📁 تغيير الصورة';
-    } catch (err) {
-        showMessage(t('adminUploadFailed'));
-        document.getElementById('heroUploadPlaceholder').innerHTML = '📁 اضغط لرفع صورة الزجاجة';
-    }
+        const email = user.includes('@') ? user : usernameToEmail(user);
+        await signInWithEmailAndPassword(auth, email, pass);
+        await checkAccess();
+    } catch (ex) {
+        const code = ex?.code || '';
+        err.textContent = /invalid-credential|wrong-password|user-not-found|invalid-email/.test(code)
+            ? 'اسم المستخدم أو كلمة المرور غلط.'
+            : /too-many-requests/.test(code) ? 'محاولات كتير. استنى شوية وحاول تاني.'
+            : /network/.test(code) ? 'مفيش اتصال بالإنترنت.' : (ex?.message || 'فشل تسجيل الدخول');
+        err.classList.remove('hidden');
+    } finally { busy(btn, false); }
+});
+
+async function logout() {
+    try { await signOut(auth); } catch { /* ignore */ }
+    try { localStorage.removeItem('vora_user'); } catch { /* ignore */ }
+    location.reload();
+}
+$('#logoutBtn').onclick = logout;
+$('#deniedLogout').onclick = logout;
+$('#copyUidBtn').onclick = () => navigator.clipboard?.writeText($('#deniedUid').textContent).then(() => toast('اتنسخ', 'ok'));
+
+// =====================================================================
+// navigation
+// =====================================================================
+const VIEWS = {
+    dashboard: ['الرئيسية', 'نظرة سريعة على المتجر'],
+    orders: ['الطلبات', 'تابع وحدّث حالة الطلبات'],
+    products: ['المنتجات', 'إضافة وتعديل وحذف المنتجات'],
+    settings: ['الإعدادات', 'شكل المتجر والدفع والشحن']
 };
 
-window.previewLogo = async function(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { showMessage(t('adminLogoTooLarge')); return; }
-    const reader = new FileReader();
-    reader.onload = function(ev) {
-        document.getElementById('logoPreviewImg').src = ev.target.result;
-        document.getElementById('logoPreview').classList.remove('hidden');
-        document.getElementById('logoUploadPlaceholder').innerHTML = '⏳ جاري الرفع...';
-    };
-    reader.readAsDataURL(file);
+function go(view) {
+    if (!VIEWS[view]) view = 'dashboard';
+    $$('.view').forEach(v => v.classList.toggle('hidden', v.id !== 'view-' + view));
+    $$('.nav-item[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+    $('#viewTitle').textContent = VIEWS[view][0];
+    $('#viewSub').textContent = VIEWS[view][1];
+    if (location.hash.slice(1) !== view) history.replaceState(null, '', '#' + view);
+    closeSidebar();
+    if (view === 'settings' && !state.settingsLoaded) loadSettings();
+    window.scrollTo({ top: 0 });
+}
+$$('.nav-item[data-view]').forEach(b => b.onclick = () => go(b.dataset.view));
+document.addEventListener('click', e => { const g = e.target.closest('[data-goto]'); if (g) go(g.dataset.goto); });
+const closeSidebar = () => { $('#sidebar').classList.remove('open'); $('#sidebarScrim').classList.remove('show'); };
+$('#menuBtn').onclick = () => { $('#sidebar').classList.add('open'); $('#sidebarScrim').classList.add('show'); };
+$('#sidebarScrim').onclick = closeSidebar;
+
+function setConn(ok) {
+    const c = $('#connStatus');
+    c.classList.toggle('off', !ok);
+    $('span', c).textContent = ok ? 'متصل بقاعدة البيانات' : 'غير متصل';
+}
+window.addEventListener('online', () => setConn(true));
+window.addEventListener('offline', () => setConn(false));
+
+let started = false;
+async function startApp() {
+    if (started) return;
+    started = true;
+    setConn(navigator.onLine);
+    go(location.hash.slice(1) || 'dashboard');
+    renderDashboard();
+    await Promise.all([loadProducts(), loadOrders()]);
+}
+
+window.addEventListener('beforeunload', e => {
+    if (state.settingsDirty || pendingUploads.size) { e.preventDefault(); e.returnValue = ''; }
+});
+
+// =====================================================================
+// dashboard
+// =====================================================================
+function renderDashboard() {
+    const P = state.products, O = state.orders;
+    const sk = '<span class="sk" style="width:60px;height:26px"></span>';
+    const activeOrders = O.filter(o => normStatus(o.status) !== 'ملغي');
+    const pending = O.filter(o => normStatus(o.status) === 'قيد المراجعة').length;
+    const now = new Date();
+    const monthOrders = activeOrders.filter(o => { const d = new Date(o.orderDate || o.createdAt); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
+    const monthRevenue = monthOrders.reduce((s, o) => s + num(o.total), 0);
+    const visible = P.filter(p => p.active !== false).length;
+    const out = P.filter(p => Number(p.stock) === 0).length;
+
+    const stat = (icon, label, value, foot) => `<div class="stat"><span class="stat-label">${icon}${label}</span><span class="stat-value">${value}</span><span class="stat-foot">${foot}</span></div>`;
+    $('#statsGrid').innerHTML = [
+        stat(ICON.money, 'مبيعات الشهر', state.ordersLoaded ? `${Math.round(monthRevenue).toLocaleString('en-US')} <small>ج.م</small>` : sk, state.ordersLoaded ? `${monthOrders.length} طلب هذا الشهر` : ''),
+        stat(ICON.clock, 'طلبات محتاجة مراجعة', state.ordersLoaded ? pending : sk, state.ordersLoaded ? `من إجمالي ${O.length} طلب` : ''),
+        stat(ICON.bottle, 'المنتجات الظاهرة', state.productsLoaded ? visible : sk, state.productsLoaded ? `${P.length - visible} مخفي` : ''),
+        stat(ICON.alert, 'نفذ من المخزون', state.productsLoaded ? out : sk, state.productsLoaded ? `${P.filter(p => Number(p.stock) > 0 && Number(p.stock) <= LOW_STOCK).length} قربوا يخلصوا` : '')
+    ].join('');
+
+    const badge = $('#pendingBadge');
+    badge.textContent = pending;
+    badge.classList.toggle('hidden', !pending);
+
+    if (state.ordersLoaded) {
+        $('#recentOrders').innerHTML = O.slice(0, 6).map(o => `
+            <div class="list-row" data-open-order="${esc(o.id)}">
+                <div class="lr-main"><div class="lr-title">${esc(o.customerName || '—')}</div><div class="lr-sub"><span class="mono">${esc(o.orderId)}</span> · ${esc(fmtDate(o))}</div></div>
+                <span class="price">${money(o.total)}</span>
+                <span class="badge ${statusCls(o.status)}">${esc(normStatus(o.status))}</span>
+            </div>`).join('') || '<div class="empty"><b>لسه مفيش طلبات</b>أول ما عميل يطلب هيظهر هنا</div>';
+    } else if (state.ordersError) {
+        $('#recentOrders').innerHTML = `<div class="empty"><b>تعذر تحميل الطلبات</b>${esc(state.ordersError)}</div>`;
+    } else {
+        $('#recentOrders').innerHTML = skRows(4);
+    }
+
+    if (state.productsLoaded) {
+        const low = P.filter(p => Number.isFinite(Number(p.stock)) && Number(p.stock) <= LOW_STOCK).sort((a, b) => a.stock - b.stock).slice(0, 6);
+        $('#lowStock').innerHTML = low.map(p => `
+            <div class="list-row" data-edit-product="${esc(p.id)}">
+                ${thumb(p.image)}
+                <div class="lr-main"><div class="lr-title">${esc(p.name)}</div><div class="lr-sub">${esc(p.vendor || '—')}</div></div>
+                <span class="badge ${Number(p.stock) === 0 ? 'b-bad' : 'b-warn'}">${Number(p.stock) === 0 ? 'نفذ' : p.stock + ' قطعة'}</span>
+            </div>`).join('') || '<div class="empty"><b>المخزون تمام</b>مفيش منتج أقل من ' + LOW_STOCK + ' قطع</div>';
+    } else {
+        $('#lowStock').innerHTML = skRows(4);
+    }
+}
+const skRows = n => Array.from({ length: n }, () => '<div class="list-row"><div class="lr-main"><span class="sk" style="width:60%"></span><span class="sk mt" style="width:35%;height:10px"></span></div></div>').join('');
+const thumb = src => isHttp(src) || (src && src.startsWith('data:'))
+    ? `<img class="thumb" src="${esc(src)}" alt="" loading="lazy" onerror="this.removeAttribute('src');this.onerror=null">`
+    : `<div class="thumb">${ICON.bottle}</div>`;
+
+// =====================================================================
+// orders
+// =====================================================================
+async function loadOrders() {
+    state.ordersError = null;
+    $('#ordersTable').innerHTML = `<tr><td colspan="8">${skRows(5)}</td></tr>`;
     try {
-        uploadedLogo = await uploadImageToStorage(file);
-        document.getElementById('logoUploadPlaceholder').innerHTML = '📁 تغيير الشعار';
-    } catch (err) {
-        showMessage(t('adminLogoUploadFailed'));
+        state.orders = (await getOrders()).map(o => ({ ...o, status: normStatus(o.status) }));
+        state.ordersLoaded = true;
+        setConn(true);
+    } catch (e) {
+        state.ordersLoaded = false;
+        state.ordersError = e.message;
+        $('#ordersTable').innerHTML = `<tr><td colspan="8"><div class="empty"><b>تعذر تحميل الطلبات</b>${esc(e.message)}</div></td></tr>`;
+        if (e.code === 'unavailable') setConn(false);
     }
-};
+    renderOrders();
+    renderDashboard();
+}
 
-window.previewLoginLogo = async function(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { showMessage(t('adminLogoTooLarge')); return; }
-    const reader = new FileReader();
-    reader.onload = function(ev) {
-        document.getElementById('loginLogoPreviewImg').src = ev.target.result;
-        document.getElementById('loginLogoPreview').classList.remove('hidden');
-        document.getElementById('loginLogoUploadPlaceholder').innerHTML = '⏳ جاري الرفع...';
-    };
-    reader.readAsDataURL(file);
-    try {
-        uploadedLoginLogo = await uploadImageToStorage(file);
-        document.getElementById('loginLogoUploadPlaceholder').innerHTML = '📁 تغيير الشعار';
-    } catch (err) {
-        showMessage(t('adminLogoUploadFailed'));
+function renderOrders() {
+    if (!state.ordersLoaded) return;
+    const counts = { all: state.orders.length };
+    STATUSES.forEach(s => counts[s.v] = state.orders.filter(o => o.status === s.v).length);
+    $('#orderStatusChips').innerHTML = [['all', 'الكل'], ...STATUSES.map(s => [s.v, s.v])]
+        .map(([k, l]) => `<button class="chip ${state.orderFilter === k ? 'active' : ''}" data-chip="${esc(k)}">${esc(l)} <span>${counts[k] || 0}</span></button>`).join('');
+
+    const q = $('#orderSearch').value.trim().toLowerCase();
+    let list = state.orders;
+    if (state.orderFilter !== 'all') list = list.filter(o => o.status === state.orderFilter);
+    if (q) list = list.filter(o => [o.orderId, o.customerName, o.customerPhone, o.userEmail, o.items, o.governorate].some(v => String(v || '').toLowerCase().includes(q)));
+
+    if (!list.length) {
+        $('#ordersTable').innerHTML = `<tr><td colspan="8"><div class="empty"><b>${state.orders.length ? 'مفيش طلبات بالفلتر ده' : 'لسه مفيش طلبات'}</b>${state.orders.length ? 'جرّب تغير البحث أو الحالة' : 'الطلبات الجديدة هتظهر هنا تلقائي'}</div></td></tr>`;
+        return;
     }
-};
+    $('#ordersTable').innerHTML = list.map(o => `
+        <tr data-row-order="${esc(o.id)}">
+            <td><span class="mono">${esc(o.orderId)}</span></td>
+            <td class="nowrap muted">${esc(fmtDate(o))}</td>
+            <td><div class="prod-name">${esc(o.customerName || '—')}</div><div class="prod-meta mono">${esc(o.customerPhone || '')}</div></td>
+            <td class="nowrap">${esc(o.governorate || '—')}</td>
+            <td class="nowrap">${esc(PAYMENT_LABELS[o.paymentMethod] || o.paymentMethod || '—')}</td>
+            <td class="price">${money(o.total)}</td>
+            <td><select class="status-select ${statusCls(o.status)}" data-status-order="${esc(o.id)}">${STATUSES.map(s => `<option ${s.v === o.status ? 'selected' : ''}>${s.v}</option>`).join('')}</select></td>
+            <td><div class="row-actions"><button class="btn btn-ghost btn-sm" data-open-order="${esc(o.id)}">التفاصيل</button></div></td>
+        </tr>`).join('');
+}
 
-window.removeHeroImage = function() {
-    uploadedHeroImage = "";
-    document.getElementById('heroImagePreview').classList.add('hidden');
-    document.getElementById('heroPreviewImg').src = "";
-    document.getElementById('heroUploadPlaceholder').innerHTML = '📁 اضغط لرفع صورة الزجاجة';
-};
+$('#orderSearch').addEventListener('input', renderOrders);
+$('#refreshOrdersBtn').onclick = async () => { const b = $('#refreshOrdersBtn'); busy(b, true); await loadOrders(); busy(b, false); };
+$('#orderStatusChips').addEventListener('click', e => { const c = e.target.closest('[data-chip]'); if (c) { state.orderFilter = c.dataset.chip; renderOrders(); } });
 
-window.addSlideshowImages = function(e) {
-    const files = e.target.files;
-    for (const file of files) {
-        if (slideshowImages.length >= 5) { showMessage(t('adminMax5Images')); break; }
-        if (file.size > 5 * 1024 * 1024) continue;
-        const slotIndex = slideshowImages.length;
-        slideshowImages.push(null); // placeholder while uploading
-        renderSlideshowAdmin();
-        const reader = new FileReader();
-        reader.onload = function(ev) {
-            if (slideshowImages[slotIndex] === null) slideshowImages[slotIndex] = ev.target.result;
-            renderSlideshowAdmin();
-        };
-        reader.readAsDataURL(file);
-        uploadImageToStorage(file).then(url => {
-            slideshowImages[slotIndex] = url;
-            renderSlideshowAdmin();
-        }).catch(() => {
-            showMessage(t('adminImgUploadFailed'));
-        });
-    }
-    e.target.value = '';
-};
+$('#ordersTable').addEventListener('change', async e => {
+    const sel = e.target.closest('[data-status-order]');
+    if (!sel) return;
+    const order = state.orders.find(o => o.id === sel.dataset.statusOrder);
+    if (!order) return;
+    const prev = order.status;
+    sel.disabled = true;
+    const res = await updateOrder(order, { status: sel.value });
+    sel.disabled = false;
+    if (res.success) { order.status = sel.value; toast(`تم تحديث الطلب ${order.orderId}`, 'ok'); }
+    else { sel.value = prev; toast(res.error, 'bad'); }
+    renderOrders(); renderDashboard();
+});
 
-function renderSlideshowAdmin() {
-    const container = document.getElementById('slideshowImagesContainer');
-    if (!container) return;
-    container.innerHTML = slideshowImages.map((img, i) => `
-        <div class="relative w-24 h-24 rounded-lg overflow-hidden border border-stone-200 group flex-shrink-0 bg-stone-100 flex items-center justify-center">
-            ${img ? `<img src="${img}" class="w-full h-full object-cover">` : `<span class="text-xs text-stone-400">⏳</span>`}
-            <button onclick="removeSlideshowImage(${i})" class="absolute top-1 left-1 w-5 h-5 bg-red-600 text-white rounded-full text-[10px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition hover:bg-red-700">${Icon.close()}</button>
-            <span class="absolute bottom-1 right-1 text-[10px] bg-black/60 text-white px-1.5 rounded-full">${i+1}</span>
+document.addEventListener('click', e => {
+    const o = e.target.closest('[data-open-order]');
+    if (o) openOrder(o.dataset.openOrder);
+});
+
+let openOrderId = null;
+function parseItems(o) {
+    let items = [];
+    try { items = typeof o.itemDetails === 'string' ? JSON.parse(o.itemDetails) : (o.itemDetails || o.cart || []); } catch { items = o.cart || []; }
+    return Array.isArray(items) ? items : [];
+}
+function waNumber(phone) {
+    const p = String(phone || '').replace(/\D/g, '');
+    if (p.startsWith('20')) return p;
+    if (p.startsWith('0')) return '2' + p;
+    return p;
+}
+
+function openOrder(id) {
+    const o = state.orders.find(x => x.id === id);
+    if (!o) return;
+    openOrderId = id;
+    const items = parseItems(o);
+    $('#orderDrawerId').textContent = o.orderId;
+    const trackUrl = `${location.origin}/tracking.html?orderId=${encodeURIComponent(o.orderId)}`;
+    $('#orderDrawerBody').innerHTML = `
+        <div class="form-grid">
+            <label class="field"><span>الحالة</span><select id="od_status">${STATUSES.map(s => `<option ${s.v === o.status ? 'selected' : ''}>${s.v}</option>`).join('')}</select></label>
+            <label class="field"><span>رقم الشحنة (Tracking)</span><input id="od_tracking" type="text" dir="ltr" value="${esc(o.trackingId || '')}" placeholder="J&T / Bosta ..."></label>
         </div>
-    `).join('');
+        <div class="quick-links">
+            <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="https://wa.me/${esc(waNumber(o.customerPhone))}?text=${encodeURIComponent(`أهلاً ${o.customerName || ''}، بخصوص طلبك ${o.orderId} من VORA`)}">${ICON.wa} واتساب</a>
+            <a class="btn btn-ghost btn-sm" href="tel:${esc(o.customerPhone || '')}">${ICON.phone} اتصال</a>
+            <button class="btn btn-ghost btn-sm" type="button" id="od_copy">${ICON.link} نسخ رابط التتبع</button>
+        </div>
+        <div class="card">
+            <div class="card-head"><h3>بيانات العميل</h3></div>
+            <dl class="kv">
+                <dt>الاسم</dt><dd>${esc(o.customerName || '—')}</dd>
+                <dt>الموبايل</dt><dd class="mono">${esc(o.customerPhone || '—')}</dd>
+                ${o.userEmail ? `<dt>البريد</dt><dd class="mono">${esc(o.userEmail)}</dd>` : ''}
+                <dt>المحافظة</dt><dd>${esc(o.governorate || '—')}</dd>
+                <dt>العنوان</dt><dd>${esc(o.customerAddress || '—')}</dd>
+                <dt>الدفع</dt><dd>${esc(PAYMENT_LABELS[o.paymentMethod] || o.paymentMethod || '—')}${o.vodafoneNumber ? ` — <span class="mono">${esc(o.vodafoneNumber)}</span>` : ''}</dd>
+                <dt>التاريخ</dt><dd>${esc(fmtDate(o))}</dd>
+            </dl>
+        </div>
+        <div class="field">
+            <span>المنتجات</span>
+            <div class="items">${items.length ? items.map(i => `
+                <div class="item">${thumb(i.image)}
+                    <div class="item-main"><div class="prod-name">${esc(i.name)}</div><div class="prod-meta">${i.variantLabel ? esc(i.variantLabel) + ' · ' : ''}${money(i.price)} × ${esc(i.qty)}</div></div>
+                    <span class="item-total">${money(num(i.price) * num(i.qty))}</span>
+                </div>`).join('') : `<div class="item"><div class="item-main">${esc(o.items || '—')}</div></div>`}
+            </div>
+        </div>
+        <div>
+            ${o.subtotal !== undefined ? `<div class="sum-row"><span class="muted">المجموع</span><span>${money(o.subtotal)}</span></div>` : ''}
+            ${o.shippingCost !== undefined ? `<div class="sum-row"><span class="muted">الشحن</span><span>${num(o.shippingCost) ? money(o.shippingCost) : 'مجاني'}</span></div>` : ''}
+            ${o.discount ? `<div class="sum-row"><span class="muted">الخصم</span><span>${esc(o.discount)}</span></div>` : ''}
+            <div class="sum-row total"><span>الإجمالي</span><span>${money(o.total)}</span></div>
+        </div>
+        <label class="field"><span>ملاحظات داخلية (مش بتظهر للعميل)</span><textarea id="od_notes" rows="3">${esc(o.adminNotes || '')}</textarea></label>`;
+    $('#od_copy').onclick = () => navigator.clipboard?.writeText(trackUrl).then(() => toast('اتنسخ رابط التتبع', 'ok'));
+    openDrawer('order');
 }
 
-window.removeSlideshowImage = function(index) {
-    slideshowImages.splice(index, 1);
-    renderSlideshowAdmin();
+$('#saveOrderBtn').onclick = async () => {
+    const o = state.orders.find(x => x.id === openOrderId);
+    if (!o) return;
+    const fields = { status: $('#od_status').value, trackingId: $('#od_tracking').value.trim(), adminNotes: $('#od_notes').value.trim() };
+    const btn = $('#saveOrderBtn');
+    busy(btn, true);
+    const res = await updateOrder(o, fields);
+    busy(btn, false);
+    if (!res.success) return toast(res.error, 'bad');
+    Object.assign(o, fields);
+    toast('تم حفظ الطلب', 'ok');
+    closeDrawer('order');
+    renderOrders(); renderDashboard();
 };
 
-window.previewBannerImage = async function(index, e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { showMessage(t('adminImgTooLarge')); return; }
-    const reader = new FileReader();
-    reader.onload = function(ev) {
-        const preview = document.getElementById(`bannerPreview${index}`);
-        if (preview) { preview.src = ev.target.result; preview.classList.remove('hidden'); }
-        const label = document.getElementById(`bannerUploadLabel${index}`);
-        if (label) label.innerHTML = '⏳ جاري الرفع...';
-    };
-    reader.readAsDataURL(file);
-    try {
-        uploadedBannerImages[index] = await uploadImageToStorage(file);
-        const label = document.getElementById(`bannerUploadLabel${index}`);
-        if (label) label.innerHTML = '📁 تغيير الصورة';
-    } catch (err) {
-        showMessage(t('adminUploadFailed'));
+$('#deleteOrderBtn').onclick = async () => {
+    const o = state.orders.find(x => x.id === openOrderId);
+    if (!o) return;
+    if (!await confirmDialog('حذف الطلب؟', `الطلب ${o.orderId} هيتحذف نهائياً من قاعدة البيانات.`)) return;
+    const btn = $('#deleteOrderBtn');
+    busy(btn, true);
+    const res = await deleteOrder(o);
+    busy(btn, false);
+    if (!res.success) return toast(res.error, 'bad');
+    state.orders = state.orders.filter(x => x !== o);
+    toast('تم حذف الطلب', 'ok');
+    closeDrawer('order');
+    renderOrders(); renderDashboard();
+};
+
+$('#exportOrdersBtn').onclick = () => {
+    if (!state.orders.length) return toast('مفيش طلبات للتصدير');
+    const cols = [['orderId', 'رقم الطلب'], ['date', 'التاريخ'], ['customerName', 'الاسم'], ['customerPhone', 'الموبايل'], ['governorate', 'المحافظة'], ['customerAddress', 'العنوان'], ['items', 'المنتجات'], ['paymentMethod', 'الدفع'], ['shippingCost', 'الشحن'], ['total', 'الإجمالي'], ['status', 'الحالة'], ['trackingId', 'رقم الشحنة']];
+    const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = [cols.map(c => cell(c[1])).join(',')].concat(state.orders.map(o => cols.map(([k]) => cell(k === 'date' ? fmtDate(o) : o[k])).join(',')));
+    download(`vora-orders-${new Date().toISOString().slice(0, 10)}.csv`, '﻿' + rows.join('\n'), 'text/csv;charset=utf-8');
+};
+
+// =====================================================================
+// products
+// =====================================================================
+let resolveProductsReady;
+const productsReady = new Promise(r => { resolveProductsReady = r; });
+async function loadProducts() {
+    $('#productsTable').innerHTML = `<tr><td colspan="7">${skRows(5)}</td></tr>`;
+    state.products = await getProducts({ includeHidden: true, fresh: true });
+    state.productsLoaded = true;
+    if (getProducts.lastSource !== 'server') {
+        setConn(false);
+        $('#dupWarning').innerHTML = `<div class="alert bad">${ICON.alert}<span>مقدرناش نوصل لقاعدة البيانات — اللي ظاهر نسخة قديمة محفوظة على الجهاز. ${esc(explainError(getProducts.lastError))}</span><button class="btn btn-ghost btn-sm" id="retryProducts">إعادة المحاولة</button></div>`;
+        $('#retryProducts').onclick = loadProducts;
+    } else {
+        setConn(true);
+        $('#dupWarning').innerHTML = '';
     }
-};
+    renderVendorOptions();
+    renderProducts();
+    renderDashboard();
+    resolveProductsReady();
+}
 
-function renderBannersSettings() {
-    const container = document.getElementById('bannersSettingsContainer');
-    if (!container) return;
-    const s = JSON.parse(localStorage.getItem('vora_settings')) || {};
-    const banners = s.banners || [
-        { tag: '🧬 جديد', title: 'أحدث العطور', subtitle: 'اكتشف تشكيلتنا الجديدة كلياً', link: 'shop.html', tagStyle: '' },
-        { tag: '🔥 تخفيضات', title: 'عروض خاصة', subtitle: 'خصم يصل إلى 50% على تشكيلة محددة', link: 'shop.html', tagStyle: 'background:linear-gradient(135deg,#dc2626,#b91c1c);' },
-        { tag: '🎁 هدايا', title: 'مجموعات الهدايا', subtitle: 'هدية فاخرة تناسب كل مناسبة', link: 'shop.html', tagStyle: '' }
-    ];
-    container.innerHTML = banners.map((b, i) => {
-        const hasImg = uploadedBannerImages[i] || b.image;
+function renderVendorOptions() {
+    const vendors = [...new Set(state.products.map(p => (p.vendor || '').trim()).filter(Boolean))].sort();
+    const sel = $('#vendorFilter'), cur = sel.value;
+    sel.innerHTML = '<option value="">كل البراندات</option>' + vendors.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+    sel.value = vendors.includes(cur) ? cur : '';
+    $('#vendorList').innerHTML = vendors.map(v => `<option value="${esc(v)}">`).join('');
+}
+
+function productState(p) {
+    if (p.active === false) return ['مخفي', 'b-muted'];
+    if (Number(p.stock) === 0) return ['نفذ المخزون', 'b-bad'];
+    if (Number(p.stock) <= LOW_STOCK) return ['مخزون قليل', 'b-warn'];
+    return ['ظاهر', 'b-ok'];
+}
+
+function filteredProducts() {
+    const q = $('#productSearch').value.trim().toLowerCase();
+    const vendor = $('#vendorFilter').value, section = $('#sectionFilter').value, st = $('#stateFilter').value;
+    return state.products.filter(p => {
+        if (q && ![p.name, p.vendor, p.id, p.description].some(v => String(v || '').toLowerCase().includes(q))) return false;
+        if (vendor && (p.vendor || '').trim() !== vendor) return false;
+        if (section && !(p.sections || []).includes(section)) return false;
+        if (st === 'active' && p.active === false) return false;
+        if (st === 'hidden' && p.active !== false) return false;
+        if (st === 'out' && Number(p.stock) !== 0) return false;
+        if (st === 'low' && !(Number(p.stock) > 0 && Number(p.stock) <= LOW_STOCK)) return false;
+        if (st === 'sale' && !(p.discount && (p.originalPrice || p.discountPercent))) return false;
+        return true;
+    });
+}
+
+function renderProducts() {
+    const list = filteredProducts();
+    // duplicates by name
+    const counts = {};
+    state.products.forEach(p => { const k = (p.name || '').trim().toLowerCase(); if (k) counts[k] = (counts[k] || 0) + 1; });
+    const dups = Object.entries(counts).filter(([, c]) => c > 1);
+    if (getProducts.lastSource === 'server') {
+        $('#dupWarning').innerHTML = dups.length
+            ? `<div class="alert warn">${ICON.alert}<span>فيه ${dups.length} منتج متكرر بنفس الاسم (${dups.slice(0, 3).map(d => esc(d[0])).join('، ')}${dups.length > 3 ? '...' : ''}).</span><button class="btn btn-ghost btn-sm" id="showDups">عرض المكرر</button></div>` : '';
+        const sd = $('#showDups');
+        if (sd) sd.onclick = () => { $('#productSearch').value = dups[0][0]; renderProducts(); };
+    }
+
+    $('#productsCount').textContent = `${list.length} من ${state.products.length} منتج`;
+    if (!list.length) {
+        $('#productsTable').innerHTML = `<tr><td colspan="7"><div class="empty"><b>${state.products.length ? 'مفيش نتائج' : 'لسه مفيش منتجات'}</b>${state.products.length ? 'جرّب تغير البحث أو الفلتر' : 'اضغط "منتج جديد" وابدأ'}</div></td></tr>`;
+        return;
+    }
+    $('#productsTable').innerHTML = list.map(p => {
+        const [stLabel, stCls] = productState(p);
+        const hasSale = p.discount && num(p.originalPrice) > num(p.price);
         return `
-        <div class="border border-stone-200 rounded-lg p-4 mb-3">
-            <h4 class="font-bold text-stone-800 text-sm mb-3">البانر ${i+1}</h4>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                    <label class="block text-xs font-medium text-stone-600 mb-1">صورة الخلفية</label>
-                    <div class="flex items-center gap-3">
-                        <label class="flex-1 cursor-pointer">
-                            <input type="file" accept="image/*" class="hidden" onchange="previewBannerImage(${i}, event)">
-                            <div id="bannerUploadLabel${i}" class="w-full px-3 py-2 border-2 border-dashed border-stone-300 rounded-lg text-center text-xs text-stone-400 hover:border-amber-500 hover:text-amber-600 transition">${hasImg ? '📁 تغيير الصورة' : '📁 رفع صورة'}</div>
-                        </label>
-                        <img id="bannerPreview${i}" src="${hasImg ? (uploadedBannerImages[i] || b.image) : ''}" class="${hasImg ? '' : 'hidden'} w-14 h-14 rounded-lg object-cover border border-stone-200 flex-shrink-0">
-                    </div>
-                </div>
-                <div>
-                    <label class="block text-xs font-medium text-stone-600 mb-1">نص الوسم (Tag)</label>
-                    <input type="text" id="bannerTag${i}" value="${b.tag || ''}" class="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm" placeholder="${Icon.hot()} جديد">
-                </div>
-                <div>
-                    <label class="block text-xs font-medium text-stone-600 mb-1">العنوان</label>
-                    <input type="text" id="bannerTitle${i}" value="${b.title || ''}" class="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm" placeholder="أحدث العطور">
-                </div>
-                <div>
-                    <label class="block text-xs font-medium text-stone-600 mb-1">النص الفرعي</label>
-                    <input type="text" id="bannerSubtitle${i}" value="${b.subtitle || ''}" class="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm" placeholder="اكتشف تشكيلتنا الجديدة">
-                </div>
-                <div>
-                    <label class="block text-xs font-medium text-stone-600 mb-1">الرابط (عند الضغط)</label>
-                    <input type="text" id="bannerLink${i}" value="${b.link || 'shop.html'}" class="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm" placeholder="shop.html">
-                </div>
-                <div>
-                    <label class="block text-xs font-medium text-stone-600 mb-1">نمط الوسم CSS (اختياري)</label>
-                    <input type="text" id="bannerTagStyle${i}" value="${b.tagStyle || ''}" class="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm" placeholder="background:linear-gradient(135deg,#dc2626,#b91c1c);">
-                </div>
-            </div>
-        </div>`;
+        <tr class="${p.active === false ? 'dim' : ''}">
+            <td><div class="prod-cell">${thumb(p.image)}<div><div class="prod-name">${esc(p.name)}</div><div class="prod-meta">${esc(p.size || '')}${p.variants?.length ? ` · ${p.variants.length} خيارات` : ''}</div></div></div></td>
+            <td class="nowrap">${esc(p.vendor || '—')}</td>
+            <td class="price">${money(p.price)}${hasSale ? `<s>${money(p.originalPrice)}</s>` : ''}${p.discountPercent ? ` <span class="badge b-bad">-${esc(p.discountPercent)}%</span>` : ''}</td>
+            <td><input type="number" min="0" class="stock-input" value="${esc(p.stock ?? '')}" data-stock="${esc(p.id)}" title="عدّل واضغط Enter"></td>
+            <td>${(p.sections || []).map(s => `<span class="tag">${esc(SECTION_LABELS[s] || s)}</span>`).join('') || '<span class="muted">—</span>'}</td>
+            <td><span class="badge ${stCls}">${stLabel}</span></td>
+            <td><div class="row-actions">
+                <button class="icon-btn" title="تعديل" data-edit-product="${esc(p.id)}">${ICON.edit}</button>
+                <button class="icon-btn" title="${p.active === false ? 'إظهار في المتجر' : 'إخفاء من المتجر'}" data-toggle-product="${esc(p.id)}">${p.active === false ? ICON.eyeOff : ICON.eye}</button>
+                <a class="icon-btn" title="عرض في المتجر" target="_blank" href="product.html?id=${encodeURIComponent(p.id)}">${ICON.ext}</a>
+                <button class="icon-btn" title="نسخ المنتج" data-dup-product="${esc(p.id)}">${ICON.copy}</button>
+                <button class="icon-btn danger" title="حذف" data-del-product="${esc(p.id)}">${ICON.trash}</button>
+            </div></td>
+        </tr>`;
     }).join('');
 }
 
-document.addEventListener("DOMContentLoaded", async () => {
-    await loadAdminOrders();
-    await loadSettings();
-    initShippingRates();
-    initCodGrid();
-    initCoupons();
-    initBundles();
-    initBrands();
+['#productSearch', '#vendorFilter', '#sectionFilter', '#stateFilter'].forEach(s => $(s).addEventListener(s === '#productSearch' ? 'input' : 'change', renderProducts));
+
+document.addEventListener('click', async e => {
+    const ed = e.target.closest('[data-edit-product]');
+    if (ed) { openProduct(ed.dataset.editProduct); return; }
+    const tg = e.target.closest('[data-toggle-product]');
+    if (tg) return toggleProduct(tg.dataset.toggleProduct, tg);
+    const dp = e.target.closest('[data-dup-product]');
+    if (dp) return duplicateProduct(dp.dataset.dupProduct, dp);
+    const dl = e.target.closest('[data-del-product]');
+    if (dl) return removeProduct(dl.dataset.delProduct, dl);
 });
 
-window.switchTab = function(tabId) {
-    document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
-    const target = document.getElementById(tabId);
-    target.classList.remove('hidden');
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.classList.remove('font-bold', 'text-amber-600', 'border-b-2', 'border-amber-600');
-        btn.classList.add('font-medium', 'text-stone-500');
-    });
-    const activeBtn = document.getElementById(`btn-${tabId}`);
-    activeBtn.classList.remove('font-medium', 'text-stone-500');
-    activeBtn.classList.add('font-bold', 'text-amber-600', 'border-b-2', 'border-amber-600');
-    if (tabId === 'products-tab') loadProductList();
-};
+$('#productsTable').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-stock]')) e.target.blur(); });
+$('#productsTable').addEventListener('change', async e => {
+    const inp = e.target.closest('[data-stock]');
+    if (!inp) return;
+    const p = state.products.find(x => x.id === inp.dataset.stock);
+    if (!p) return;
+    const stock = Math.max(0, parseInt(inp.value, 10) || 0);
+    inp.disabled = true;
+    const res = await updateProduct(p.id, { stock });
+    inp.disabled = false;
+    if (!res.success) { inp.value = p.stock; return toast(res.error, 'bad'); }
+    p.stock = stock;
+    toast(`مخزون "${p.name}" بقى ${stock}`, 'ok');
+    renderProducts(); renderDashboard();
+});
 
-async function loadAdminOrders() {
-    const tbody = document.getElementById('adminOrdersTable');
-    try {
-        const orders = await getOrders();
-        tbody.innerHTML = "";
-        if (orders.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="10" class="p-8 text-center text-stone-400">${t('noOrders')}</td></tr>`;
-            return;
-        }
-        orders.forEach(order => {
-            const row = document.createElement('tr');
-            row.className = "border-b border-stone-100 hover:bg-stone-50";
-            row.innerHTML = `
-                <td class="p-3 font-mono text-[10px] text-stone-400">${escapeHTML(order.orderId || '—')}</td>
-                <td class="p-3 text-stone-500 text-xs whitespace-nowrap">${escapeHTML(order.date || '')}</td>
-                <td class="p-3 font-semibold text-stone-900 text-xs">${escapeHTML(order.customerName)}</td>
-                <td class="p-3 text-stone-600 text-xs" dir="ltr">${escapeHTML(order.customerPhone)}</td>
-                <td class="p-3 text-stone-600 text-xs max-w-[120px] truncate" title="${escapeHTML(order.items)}">${escapeHTML(order.items)}</td>
-                <td class="p-3 font-bold text-amber-600 text-xs">${order.total} EGP</td>
-                <td class="p-3">
-                    <button onclick="showOrderDetails('${order.orderId}')" class="text-[10px] text-amber-600 hover:text-amber-800 font-semibold">${Icon.pkg()} ${t('orderViewDetails')}</button>
-                </td>
-                <td class="p-3">
-                    <select onchange="updateOrderField('${order.orderId}','status',this.value)" class="text-xs border border-stone-200 rounded px-2 py-1 bg-white">
-                        <option value="قيد المراجعة" ${order.status === 'قيد المراجعة' ? 'selected' : ''}>${t('statusPending')}</option>
-                        <option value="قيد التجهيز" ${order.status === 'قيد التجهيز' ? 'selected' : ''}>${t('statusProcessing')}</option>
-                        <option value="تم الشحن" ${order.status === 'تم الشحن' ? 'selected' : ''}>${t('statusShipped')}</option>
-                        <option value="تم التسليم" ${order.status === 'تم التسليم' ? 'selected' : ''}>${t('statusDelivered')}</option>
-                        <option value="ملغي" ${order.status === 'ملغي' ? 'selected' : ''}>${t('statusCancelled')}</option>
-                    </select>
-                </td>
-                <td class="p-3">
-                    <input type="text" value="${escapeHTML(order.trackingId || '')}" placeholder="${t('orderTracking')}" onchange="updateOrderField('${order.orderId}','trackingId',this.value)" class="text-xs border border-stone-200 rounded px-2 py-1 w-20 bg-white">
-                </td>
-                <td class="p-3">
-                    <button onclick="copyTrackingLink('${order.orderId}')" class="text-[10px] text-blue-600 hover:text-blue-800 font-semibold">${Icon.clip()} ${t('orderCopyLink')}</button>
-                </td>
-            `;
-            tbody.appendChild(row);
-        });
-    } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="10" class="p-8 text-center text-red-500">${t('adminOrdersLoadError')}</td></tr>`;
-    }
+async function toggleProduct(id, btn) {
+    const p = state.products.find(x => x.id === id);
+    if (!p) return;
+    const active = p.active === false;
+    busy(btn, true);
+    const res = await updateProduct(id, { active });
+    busy(btn, false);
+    if (!res.success) return toast(res.error, 'bad');
+    p.active = active;
+    toast(active ? `"${p.name}" ظاهر في المتجر دلوقتي` : `"${p.name}" اتخفى من المتجر`, 'ok');
+    renderProducts(); renderDashboard();
 }
 
-window.updateOrderField = function(orderId, field, value) {
-    let orders = JSON.parse(localStorage.getItem('vora_orders')) || [];
-    const idx = orders.findIndex(o => o.orderId === orderId);
-    if (idx === -1) return;
-    orders[idx][field] = value;
-    localStorage.setItem('vora_orders', JSON.stringify(orders));
-    // Sync to Firestore so tracking page gets the update
-    try {
-        const id = orders[idx].id;
-        if (id) {
-            const orderRef = doc(db, "orders", id);
-            updateDoc(orderRef, { [field]: value });
-        } else {
-            // If no Firestore ID, try to find the order by orderId field
-            import("./sheets-service.js").then(s => s.findAndUpdateOrder(orderId, field, value)).catch(() => {});
-        }
-    } catch (e) { console.warn('Firestore sync failed (offline):', e); }
-    showMessage(t('adminUpdated'));
-};
+async function duplicateProduct(id, btn) {
+    const p = state.products.find(x => x.id === id);
+    if (!p) return;
+    const copy = { ...p, name: p.name + ' (نسخة)', active: false };
+    delete copy.id; delete copy.createdAt; delete copy.updatedAt;
+    busy(btn, true);
+    const res = await addProduct(copy);
+    busy(btn, false);
+    if (!res.success) return toast(res.error, 'bad');
+    state.products.unshift(res.product);
+    toast('تم نسخ المنتج (مخفي لحد ما تعدله وتظهره)', 'ok');
+    renderVendorOptions(); renderProducts(); renderDashboard();
+}
 
-window.copyTrackingLink = function(orderId) {
-    const link = window.location.origin + '/tracking.html?orderId=' + orderId;
-    navigator.clipboard.writeText(link).then(() => showMessage(t('adminTrackingCopied')));
-};
+async function removeProduct(id, btn) {
+    const p = state.products.find(x => x.id === id);
+    if (!p) return;
+    if (!await confirmDialog('حذف المنتج؟', `"${p.name}" هيتحذف نهائياً من المتجر. لو عايز تخفيه بس استخدم زرار الإخفاء.`)) return;
+    busy(btn, true);
+    const res = await deleteProduct(id);
+    busy(btn, false);
+    if (!res.success) return toast(res.error, 'bad');
+    state.products = state.products.filter(x => x.id !== id);
+    toast(`تم حذف "${p.name}"`, 'ok');
+    renderVendorOptions(); renderProducts(); renderDashboard();
+}
 
-window.showOrderDetails = function(orderId) {
-    const orders = JSON.parse(localStorage.getItem('vora_orders')) || [];
-    const order = orders.find(o => o.orderId === orderId);
-    if (!order) { showMessage(t('adminOrderNotFound')); return; }
-    let itemsHtml = '';
-    let items = [];
-    try { items = order.itemDetails ? JSON.parse(order.itemDetails) : []; } catch(e) {}
-    if (items.length > 0) {
-        items.forEach((item, i) => {
-            itemsHtml += `<div class="flex justify-between items-center py-2 border-b border-stone-100 last:border-0">
-                <div><span class="font-semibold text-stone-900">${escapeHTML(item.name)}</span> <span class="text-stone-500 text-sm">×${item.qty}</span></div>
-                <span class="font-bold text-amber-600">${item.price * item.qty} ج.م</span>
-            </div>`;
-        });
-    } else {
-        itemsHtml = `<p class="text-stone-500 text-sm">${escapeHTML(order.items || '—')}</p>`;
-    }
-    document.getElementById('orderDetailsBody').innerHTML = `
-        <div class="space-y-2 text-sm">
-            <div class="flex justify-between"><span class="text-stone-500">${t('orderId')}:</span><span class="font-mono text-stone-900">${escapeHTML(order.orderId)}</span></div>
-            <div class="flex justify-between"><span class="text-stone-500">${t('orderCustomer')}:</span><span class="text-stone-900">${escapeHTML(order.customerName)}</span></div>
-            <div class="flex justify-between"><span class="text-stone-500">${t('orderPhone')}:</span><span class="text-stone-900">${escapeHTML(order.customerPhone)}</span></div>
-            <div class="flex justify-between"><span class="text-stone-500">${t('orderAddress')}:</span><span class="text-stone-900">${escapeHTML(order.customerAddress)}</span></div>
-            <div class="flex justify-between"><span class="text-stone-500">${t('orderGovernorate')}:</span><span class="text-stone-900">${escapeHTML(order.governorate || '—')}</span></div>
-            <div class="flex justify-between"><span class="text-stone-500">${t('orderDate')}:</span><span class="text-stone-900">${escapeHTML(order.date || '—')}</span></div>
-            <div class="flex justify-between"><span class="text-stone-500">${t('orderPayment')}:</span><span class="text-stone-900">${escapeHTML(order.paymentMethod || '—')}</span></div>
-            <div class="flex justify-between"><span class="text-stone-500">${t('orderTracking')}:</span><span class="text-stone-900">${escapeHTML(order.trackingId || '—')}</span></div>
-            <div class="flex justify-between"><span class="text-stone-500">${t('orderStatus')}:</span><span class="text-stone-900">${escapeHTML(order.status)}</span></div>
-        </div>
-        <div class="border-t border-stone-200 pt-4">
-            <h4 class="font-bold text-stone-900 mb-2">${t('orderProducts')}</h4>
-            ${itemsHtml}
-        </div>
-        <div class="border-t border-stone-200 pt-4 flex justify-between font-bold text-lg">
-            <span>${t('adminTotal')}:</span>
-            <span class="text-amber-600">${order.total} ${t('currency')}</span>
-        </div>`;
-    document.getElementById('orderDetailsModal').classList.remove('hidden');
-};
-window.closeOrderDetails = function() {
-    document.getElementById('orderDetailsModal').classList.add('hidden');
-};
+// ---------- product drawer ----------
+let editingId = null;
+const productImage = createUploader($('#productImageUploader'), { label: 'صورة المنتج الرئيسية' });
 
-// معاينة محلية ذكية وسريعة للصورة المحددة للمنتج
-window.previewImage = function(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    if (file.size > 10 * 1024 * 1024) {
-        showMessage(t('adminImgTooLarge10MB'));
-        return;
-    }
-    window.selectedProductFile = file; // تخزين الملف مؤقتاً لرفعه عند الحفظ
-    document.getElementById('previewImg').src = URL.createObjectURL(file);
-    document.getElementById('imagePreview').classList.remove('hidden');
-    document.getElementById('uploadPlaceholder').innerHTML = '📁 تغيير الصورة';
-};
+function openDrawer(name) {
+    $(`#${name}Drawer`).classList.remove('hidden');
+    $(`#${name}Scrim`).classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+}
+function closeDrawer(name) {
+    $(`#${name}Drawer`).classList.add('hidden');
+    $(`#${name}Scrim`).classList.add('hidden');
+    document.body.style.overflow = '';
+}
+$$('[data-close-drawer]').forEach(b => b.onclick = () => closeDrawer(b.dataset.closeDrawer));
+$('#productScrim').onclick = () => closeDrawer('product');
+$('#orderScrim').onclick = () => closeDrawer('order');
+document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (!$('#confirmModal').classList.contains('hidden')) return;
+    closeDrawer('product'); closeDrawer('order');
+});
 
-window.previewVariantImage = function(input) {
-    const row = input.closest('.variant-row');
-    const preview = row.querySelector('.variant-image-preview');
-    const file = input.files[0];
-    if (file) {
-        const reader = new FileReader();
-        reader.onload = function(e) {
-            preview.src = e.target.result;
-            preview.classList.remove('hidden');
-            row._variantFile = file;
-            row.querySelector('.variant-image-input').value = '';
-        };
-        reader.readAsDataURL(file);
-    }
-};
-
-window.addVariantRow = function(name, nameEn, price, stock, image) {
-    const container = document.getElementById('variantsContainer');
+function addVariantRow(v = {}) {
     const row = document.createElement('div');
-    row.className = 'variant-row border border-stone-200 rounded-lg p-3 space-y-2';
+    row.className = 'variant';
     row.innerHTML = `
-        <div class="flex gap-2 items-start">
-            <input type="text" class="variant-name flex-1 min-w-0 px-3 py-1.5 border border-stone-300 rounded-lg text-xs" placeholder="الاسم (عربي)" value="${name || ''}">
-            <input type="text" class="variant-name-en flex-1 min-w-0 px-3 py-1.5 border border-stone-300 rounded-lg text-xs" placeholder="Name (English)" value="${nameEn || ''}">
-            <button type="button" onclick="this.closest('.variant-row').remove()" class="text-red-500 hover:text-red-700 flex-shrink-0 text-lg leading-none px-1">&times;</button>
+        <div class="v-img" title="صورة الخيار">${isHttp(v.image) ? `<img src="${esc(v.image)}">` : ICON.image}<input type="file" accept="image/*" hidden></div>
+        <div class="v-fields">
+            <input type="text" class="v-name" placeholder="الاسم (عربي)" value="${esc(v.name || '')}">
+            <input type="text" class="v-name-en" placeholder="Name (English)" dir="ltr" value="${esc(v.nameEn || '')}">
+            <input type="number" class="v-price" placeholder="السعر (ج.م)" title="السعر" min="0" step="any" value="${esc(v.price ?? '')}">
+            <input type="number" class="v-stock" placeholder="المخزون" title="المخزون" min="0" value="${esc(v.stock ?? 50)}">
         </div>
-        <div class="flex gap-2 items-center">
-            <div class="w-20">
-                <label class="text-[10px] text-stone-400 block leading-tight">السعر</label>
-                <input type="number" class="variant-price w-full px-2 py-1 border border-stone-300 rounded text-xs" placeholder="0" value="${price || ''}">
-            </div>
-            <div class="w-20">
-                <label class="text-[10px] text-stone-400 block leading-tight">المخزون</label>
-                <input type="number" class="variant-stock w-full px-2 py-1 border border-stone-300 rounded text-xs" value="${stock ?? 50}">
-            </div>
-            <div class="flex-1 flex items-center gap-1.5">
-                <input type="file" accept="image/*" class="hidden variant-image-input" onchange="previewVariantImage(this)">
-                <button type="button" onclick="this.closest('.variant-row').querySelector('.variant-image-input').click()" class="px-2.5 py-1 text-[10px] border border-dashed border-stone-300 rounded hover:border-amber-500 hover:text-amber-600 transition flex-shrink-0">${image ? 'تغيير' : 'صورة'}</button>
-                <img class="variant-image-preview ${image ? '' : 'hidden'} w-8 h-8 rounded object-cover border border-stone-200 flex-shrink-0" src="${image || ''}">
-            </div>
-        </div>
-    `;
-    container.appendChild(row);
-};
-
-window.saveVariantData = function() {
-    const rows = document.querySelectorAll('#variantsContainer .variant-row');
-    const variants = [];
-    rows.forEach(row => {
-        const name = row.querySelector('.variant-name').value.trim();
-        const nameEn = row.querySelector('.variant-name-en').value.trim();
-        const price = parseFloat(row.querySelector('.variant-price').value);
-        const stock = parseInt(row.querySelector('.variant-stock').value) || 0;
-        const preview = row.querySelector('.variant-image-preview');
-        const image = preview?.src && preview.src.startsWith('blob:') ? '' : (preview?.src || '');
-        if (name && price) variants.push({ name, nameEn, price, stock, image, _file: row._variantFile || null });
-    });
-    return variants.length > 0 ? variants : null;
-};
-
-window.loadVariantData = function(variants) {
-    const container = document.getElementById('variantsContainer');
-    container.innerHTML = '';
-    if (!variants || variants.length === 0) return;
-    variants.forEach(v => addVariantRow(v.name, v.nameEn, v.price, v.stock, v.image));
-};
-
-window.clearVariants = function() {
-    document.getElementById('variantsContainer').innerHTML = '';
-};
-
-window.saveProduct = async function() {
-    if (window.__savingProduct) return;
-    window.__savingProduct = true;
-    const btn = document.getElementById('saveProductBtn');
-    btn.disabled = true;
-    const name = document.getElementById('prodName').value.trim();
-    const size = document.getElementById('prodSize').value;
-    const price = parseFloat(document.getElementById('prodPrice').value);
-    const stock = parseInt(document.getElementById('prodStock').value) || 0;
-    const discountPercent = parseFloat(document.getElementById('prodDiscountPercent').value) || 0;
-    const description = document.getElementById('prodDesc').value.trim();
-    const vendor = document.getElementById('prodVendor').value.trim();
-    const gender = document.getElementById('prodGender').value;
-    const additionalInfo = document.getElementById('prodAdditionalInfo').value.trim();
-    const variants = saveVariantData();
-    
-    const sections = [];
-    if (document.getElementById('sct_bestSellers').checked) sections.push('best-sellers');
-    if (document.getElementById('sct_forHim').checked) sections.push('for-him');
-    if (document.getElementById('sct_forHer').checked) sections.push('for-her');
-    if (document.getElementById('sct_unisex').checked) sections.push('unisex');
-    if (document.getElementById('sct_newArrivals').checked) sections.push('new-arrivals');
-    
-    if (!name || !price) return showMessage(t('adminFillNamePrice'));
-
-    let originalPrice = null;
-    if (discountPercent > 0 && discountPercent < 100) {
-        originalPrice = Math.round(price / (1 - discountPercent / 100));
-    } else {
-        const raw = document.getElementById('prodOriginalPrice').value;
-        if (raw) originalPrice = parseFloat(raw);
-    }
-
-    showMessage(t('adminUploadingSaving'));
-    
-    try {
-        let finalImageUrl = uploadedImageData;
-
-        if (window.selectedProductFile) {
-            finalImageUrl = await uploadImageToStorage(window.selectedProductFile);
+        <button type="button" class="icon-btn danger rm-v" title="حذف الخيار">${ICON.trash}</button>`;
+    row.dataset.image = isHttp(v.image) ? v.image : '';
+    const box = $('.v-img', row), file = $('input[type=file]', box);
+    box.onclick = e => { if (e.target !== file) file.click(); };
+    file.onchange = async () => {
+        const f = file.files[0]; file.value = '';
+        if (!f) return;
+        box.innerHTML = '<div class="spinner" style="width:18px;height:18px;border-width:2px"></div>';
+        box.appendChild(file);
+        const job = uploadImageToStorage(f);
+        pendingUploads.add(job);
+        try { row.dataset.image = await job; }
+        catch (err) { toast(explainError(err), 'bad'); }
+        finally {
+            pendingUploads.delete(job);
+            box.innerHTML = row.dataset.image ? `<img src="${esc(row.dataset.image)}">` : ICON.image;
+            box.appendChild(file);
         }
-
-        if (variants) {
-            for (const v of variants) {
-                if (v._file) {
-                    try { v.image = await uploadImageToStorage(v._file); } catch (e) { console.error("Variant upload:", e); }
-                    delete v._file;
-                }
-            }
-        }
-
-        const prodData = {
-            name, size, price, stock, description,
-            image: finalImageUrl,
-            originalPrice: originalPrice ?? "",
-            discount: !!(originalPrice || discountPercent > 0),
-            discountPercent: discountPercent,
-            sections: sections,
-            rating: 5, ratingCount: 1,
-            vendor, gender, additionalInfo,
-            variants
-        };
-
-        let response;
-        if (editingProductId) {
-            response = await updateProduct(editingProductId, prodData);
-        } else { 
-            response = await addProduct(prodData);
-        }
-        
-        if (response.success) {
-            if (editingProductId) {
-                showMessage(`${Icon.check()} ${t('adminUpdatedProduct').replace('{name}', name)}`);
-            } else {
-                showMessage(`${Icon.check()} ${t('adminAddedProduct').replace('{name}', name)}`);
-            }
-            clearForm();
-            loadProductList();
-        } else showMessage(`${t('error')}: ${response.error}`);
-    } catch (err) { 
-        showMessage(t('adminSaveFailed')); 
-    }
-    window.__savingProduct = false;
-    btn.disabled = false;
-};
-
-window.editProduct = function(id) {
-    const allProducts = window.__productsCache || [];
-    const prod = allProducts.find(p => p.id === id);
-    if (!prod) {
-        showMessage(t('adminProductNotFound'));
-        return;
-    }
-    editingProductId = id; 
-    document.getElementById('prodName').value = prod.name || '';
-    if (prod.size) document.getElementById('prodSize').value = prod.size;
-    document.getElementById('prodPrice').value = prod.price || '';
-    document.getElementById('prodOriginalPrice').value = prod.originalPrice || '';
-    document.getElementById('prodStock').value = prod.stock ?? 50;
-    document.getElementById('prodDiscountPercent').value = prod.discountPercent || '';
-    document.getElementById('prodDesc').value = prod.description || '';
-    document.getElementById('prodVendor').value = prod.vendor || '';
-    if (prod.gender) document.getElementById('prodGender').value = prod.gender;
-    document.getElementById('prodAdditionalInfo').value = prod.additionalInfo || '';
-    
-    // Populate section checkboxes
-    const prodSections = prod.sections || [];
-    document.getElementById('sct_bestSellers').checked = prodSections.includes('best-sellers');
-    document.getElementById('sct_forHim').checked = prodSections.includes('for-him');
-    document.getElementById('sct_forHer').checked = prodSections.includes('for-her');
-    document.getElementById('sct_unisex').checked = prodSections.includes('unisex');
-    document.getElementById('sct_newArrivals').checked = prodSections.includes('new-arrivals');
-    
-    loadVariantData(prod.variants || null);
-    document.getElementById('formTitle').textContent = t('adminEditProduct');
-
-    window.selectedProductFile = null;
-    if (prod.image) {
-        uploadedImageData = prod.image;
-        document.getElementById('previewImg').src = prod.image;
-        document.getElementById('imagePreview').classList.remove('hidden');
-        document.getElementById('uploadPlaceholder').innerHTML = t('adminClickUpload');
-    }
-
-    document.getElementById('saveProductBtn').innerHTML = t('adminUpdateProductBtn');
-    document.getElementById('cancelEditBtn').classList.remove('hidden');
-    document.getElementById('prodName').scrollIntoView({ behavior: 'smooth', block: 'center' });
-};
-
-window.cancelEdit = function() {
-    clearForm();
-};
-
-window.duplicateProduct = async function(id) {
-    const products = await getProducts();
-    const prod = products.find(p => p.id === id);
-    if (!prod) return showMessage(t('adminProductNotFound'));
-    
-    const copy = { 
-        ...prod, 
-        name: prod.name + ` ${t('adminCopySuffix')}` 
     };
-    delete copy.id; 
+    $('.rm-v', row).onclick = () => row.remove();
+    $('#variantsEditor').appendChild(row);
+}
+$('#addVariantBtn').onclick = () => addVariantRow();
 
-    try {
-        const response = await addProduct(copy);
-        if (response.success) {
-            showMessage(`${Icon.check()} ${t('adminProductCopied').replace('{name}', prod.name)}`);
-            loadProductList();
-        } else showMessage(`${t('error')}: ${response.error}`);
-    } catch (err) { showMessage(t('adminConnectionFailed')); }
-};
-
-window.deleteProduct = async function(id) {
-    if (!confirm(t('adminConfirmDeleteProduct'))) return;
-    const cache = window.__productsCache;
-    const prod = cache ? cache.find(p => p.id === id) : null;
-    if (editingProductId === id) clearForm();
-    const prodName = (prod?.name || '').trim().toLowerCase();
-    let toDelete = [id];
-    if (prodName && cache) {
-        const allSame = cache.filter(p => (p.name || '').trim().toLowerCase() === prodName);
-        if (allSame.length > 1) {
-            toDelete = allSame.map(p => p.id);
-        }
-    }
-    showMessage(`${Icon.check()} ${t('adminDeleted').replace('{name}', prod?.name || id)}${toDelete.length > 1 ? ` (${toDelete.length} نسخة)` : ''}`);
-    for (const did of toDelete) {
-        await deleteProduct(did);
-    }
-    if (cache) {
-        window.__productsCache = cache.filter(p => !toDelete.includes(p.id));
-        loadProductList();
-    }
-};
-
-window.cleanupDuplicates = async function() {
-    if (!confirm(t('adminConfirmDeleteProduct'))) return;
-    const products = await getProducts();
-    const seen = {};
-    const dups = [];
-    products.forEach(p => {
-        const key = (p.name || '').trim().toLowerCase();
-        if (seen[key]) { dups.push(p); return; }
-        seen[key] = true;
+function readVariants() {
+    const out = [];
+    $$('#variantsEditor .variant').forEach(row => {
+        const name = $('.v-name', row).value.trim();
+        const price = num($('.v-price', row).value);
+        if (!name && !price) return;
+        out.push({ name, nameEn: $('.v-name-en', row).value.trim(), price, stock: Math.max(0, parseInt($('.v-stock', row).value, 10) || 0), image: row.dataset.image || '' });
     });
-    if (dups.length === 0) { showMessage(t('noProducts')); return; }
-    showMessage(`${Icon.check()} جاري حذف ${dups.length} منتج مكرر...`);
-    for (const p of dups) {
-        await deleteProduct(p.id);
-    }
-    await loadProductList();
-};
-
-function clearForm() {
-    editingProductId = null;
-    uploadedImageData = "";
-    window.selectedProductFile = null;
-    ['prodName', 'prodPrice', 'prodDesc', 'prodOriginalPrice', 'prodDiscountPercent', 'prodStock', 'prodVendor', 'prodAdditionalInfo'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.value = "";
-    });
-    document.getElementById('prodStock').value = "50";
-    document.getElementById('prodSize').value = "50ml";
-    document.getElementById('prodGender').value = "";
-    document.getElementById('formTitle').textContent = t('adminAddProduct');
-    document.getElementById('saveProductBtn').innerHTML = t('adminSaveProductBtn');
-    document.getElementById('cancelEditBtn').classList.add('hidden');
-    document.getElementById('imagePreview').classList.add('hidden');
-    document.getElementById('uploadPlaceholder').innerHTML = t('adminClickUpload');
-    document.getElementById('prodImageInput').value = "";
-    document.getElementById('sct_bestSellers').checked = true;
-    document.getElementById('sct_forHim').checked = false;
-    document.getElementById('sct_forHer').checked = false;
-    document.getElementById('sct_unisex').checked = false;
-    document.getElementById('sct_newArrivals').checked = false;
-    clearVariants();
+    return out;
 }
 
-window.filterProductList = function() {
-    loadProductList();
-};
+function updatePricePreview() {
+    const price = num($('#prodPrice').value), pct = num($('#prodDiscountPercent').value);
+    let orig = num($('#prodOriginalPrice').value);
+    if (pct > 0 && pct < 100 && price) orig = Math.round(price / (1 - pct / 100));
+    $('#pricePreview').innerHTML = price ? `السعر في المتجر: <b>${money(price)}</b>${orig > price ? `<s>${money(orig)}</s> (وفر ${Math.round((1 - price / orig) * 100)}%)` : ''}` : '';
+}
+['#prodPrice', '#prodDiscountPercent', '#prodOriginalPrice'].forEach(s => $(s).addEventListener('input', updatePricePreview));
+$('#productForm').addEventListener('input', e => e.target.classList.remove('invalid'));
 
-async function loadProductList() {
-    const container = document.getElementById('productList');
-    let allProducts = await getProducts();
-    window.__productsCache = allProducts;
-    
-    // Populate vendor dropdown
-    const vendorSelect = document.getElementById('vendorFilter');
-    const vendors = [...new Set(allProducts.map(p => p.vendor || '').filter(Boolean))].sort();
-    const currentVal = vendorSelect.value;
-    vendorSelect.innerHTML = '<option value="">الكل</option>' + vendors.map(v => `<option value="${escapeHTML(v)}">${escapeHTML(v)}</option>`).join('');
-    vendorSelect.value = currentVal || '';
-    
-    // Apply search/filter
-    const searchQuery = (document.getElementById('productSearch').value || '').trim().toLowerCase();
-    const vendorFilter = vendorSelect.value;
-    let products = allProducts;
-    if (searchQuery) products = products.filter(p => (p.name || '').toLowerCase().includes(searchQuery));
-    if (vendorFilter) products = products.filter(p => p.vendor === vendorFilter);
-    
-    const rawCount = products.length;
-    const seenId = {}, seenName = {};
-    const dupNames = [];
-    const nameCount = {};
-    products.forEach(p => {
-        const n = (p.name || '').trim().toLowerCase();
-        nameCount[n] = (nameCount[n] || 0) + 1;
-    });
-    products = products.filter(p => {
-        if (seenId[p.id]) return false;
-        seenId[p.id] = true;
-        const nameKey = (p.name || '').trim().toLowerCase();
-        if (nameKey && seenName[nameKey]) {
-            if (!dupNames.includes(nameKey)) dupNames.push(nameKey);
-            return false;
-        }
-        if (nameKey) seenName[nameKey] = true;
-        return true;
-    });
-    const dupCount = rawCount - products.length;
-    
-    let html = '';
-    if (dupCount > 0) {
-        html += `
-            <div class="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-3 text-sm flex items-center gap-2">
-                <span class="text-amber-700">⚠️ ${t('adminDupFound').replace('{count}', dupCount)}</span>
-                <button onclick="cleanupDuplicates()" class="mr-auto px-3 py-1.5 bg-red-500 text-white rounded-lg text-xs font-bold hover:bg-red-600 transition">${t('adminDeleteAllDup')}</button>
-            </div>`;
-    }
-    
-    if (products.length === 0) {
-        container.innerHTML = html || `<p class="text-center text-stone-400 py-8 text-sm">${t('noProducts')}</p>`;
+function openProduct(id = null) {
+    const p = id ? state.products.find(x => x.id === id) : null;
+    if (id && !p) return toast('المنتج مش موجود', 'bad');
+    editingId = p ? p.id : null;
+    $('#productDrawerTitle').textContent = p ? 'تعديل المنتج' : 'منتج جديد';
+    $('#saveProductBtn').textContent = p ? 'حفظ التعديلات' : 'إضافة المنتج';
+    $('#productFormError').classList.add('hidden');
+    $$('#productForm .invalid').forEach(i => i.classList.remove('invalid'));
+    $('#prodName').value = p?.name || '';
+    $('#prodVendor').value = p?.vendor || '';
+    $('#prodGender').value = p?.gender || '';
+    $('#prodSize').value = p?.size || '50ml';
+    if (!$('#prodSize').value) $('#prodSize').value = '50ml';
+    $('#prodStock').value = p ? (p.stock ?? 0) : 50;
+    $('#prodPrice').value = p?.price || '';
+    $('#prodDiscountPercent').value = p?.discountPercent || '';
+    $('#prodOriginalPrice').value = p?.originalPrice || '';
+    $('#prodDesc').value = p?.description || '';
+    $('#prodAdditionalInfo').value = p?.additionalInfo || '';
+    $('#prodActive').checked = p ? p.active !== false : true;
+    const sections = p ? (p.sections || []) : ['best-sellers'];
+    $$('#productForm input[name=sections]').forEach(c => c.checked = sections.includes(c.value));
+    productImage.set(p?.image || '');
+    $('#variantsEditor').innerHTML = '';
+    (p?.variants || []).forEach(addVariantRow);
+    updatePricePreview();
+    openDrawer('product');
+    if (matchMedia('(pointer: fine)').matches) setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) $('#prodName').focus(); }, 50);
+}
+$('#addProductBtn').onclick = () => openProduct();
+
+$('#saveProductBtn').onclick = async () => {
+    const err = $('#productFormError');
+    err.classList.add('hidden');
+    $$('#productForm .invalid').forEach(i => i.classList.remove('invalid'));
+    const name = $('#prodName').value.trim();
+    const price = num($('#prodPrice').value);
+    const problems = [];
+    if (!name) { problems.push('اسم المنتج'); $('#prodName').classList.add('invalid'); }
+    if (!(price > 0)) { problems.push('السعر'); $('#prodPrice').classList.add('invalid'); }
+    const pct = num($('#prodDiscountPercent').value);
+    if (pct < 0 || pct >= 100) { problems.push('نسبة الخصم (0–95)'); $('#prodDiscountPercent').classList.add('invalid'); }
+    if (problems.length) {
+        err.textContent = 'لازم تكمل: ' + problems.join('، ');
+        err.classList.remove('hidden');
         return;
     }
-    html += products.map(prod => {
-        const img = prod.image ? `<img src="${escapeHTML(prod.image)}" class="w-10 h-10 rounded object-cover border border-stone-200">` : `<div class="w-10 h-10 rounded bg-stone-100 flex items-center justify-center text-amber-600 text-xs">${Icon.pkg()}</div>`;
-        const stock = prod.stock ?? '—';
-        const stockClass = stock === 0 ? 'text-red-600' : (stock <= 5 ? 'text-orange-500' : 'text-green-600');
-        const discountBadge = prod.discount && prod.discountPercent ? `<span class="text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full font-bold">-${prod.discountPercent}%</span>` : '';
-        
-        return `
-        <div class="flex items-center gap-3 p-3 rounded-lg border border-stone-100 hover:border-amber-200 hover:bg-amber-50/30 transition group">
-            ${img}
-            <div class="flex-1 min-w-0">
-                <p class="text-sm font-bold text-stone-900 truncate">${escapeHTML(prod.name)} ${discountBadge}</p>
-                <p class="text-xs text-stone-400">${escapeHTML(prod.category || prod.vendor || '—')} • ${prod.price} EGP • <span class="${stockClass} font-semibold">${stock === 0 ? t('adminOutOfStockLabel') : stock + ' ' + t('adminPiecesLabel')}</span></p>
-            </div>
-            <div class="flex gap-1 opacity-0 group-hover:opacity-100 transition">
-                <button onclick="editProduct('${prod.id}')" class="px-2.5 py-1.5 text-xs font-bold text-amber-600 hover:bg-amber-100 rounded transition" title="تعديل">${Icon.edit()}</button>
-                <button onclick="duplicateProduct('${prod.id}')" class="px-2.5 py-1.5 text-xs font-bold text-blue-600 hover:bg-blue-50 rounded transition" title="نسخ">${Icon.clip()}</button>
-                <button onclick="deleteProduct('${prod.id}')" class="px-2.5 py-1.5 text-xs font-bold text-red-600 hover:bg-red-50 rounded transition" title="حذف">${Icon.trash()}</button>
-            </div>
-        </div>`;
-    }).join("");
-    container.innerHTML = html;
-}
+    const btn = $('#saveProductBtn');
+    busy(btn, true);
+    await waitUploads();
+
+    let originalPrice = '';
+    if (pct > 0) originalPrice = Math.round(price / (1 - pct / 100));
+    else if (num($('#prodOriginalPrice').value) > price) originalPrice = num($('#prodOriginalPrice').value);
+
+    const existing = editingId ? state.products.find(x => x.id === editingId) : null;
+    const variants = readVariants();
+    const data = {
+        name, price,
+        vendor: $('#prodVendor').value.trim(),
+        gender: $('#prodGender').value,
+        size: $('#prodSize').value,
+        stock: Math.max(0, parseInt($('#prodStock').value, 10) || 0),
+        description: $('#prodDesc').value.trim(),
+        additionalInfo: $('#prodAdditionalInfo').value.trim(),
+        image: productImage.get(),
+        originalPrice,
+        discount: !!originalPrice,
+        discountPercent: pct || 0,
+        sections: $$('#productForm input[name=sections]:checked').map(c => c.value),
+        variants: variants.length ? variants : null,
+        active: $('#prodActive').checked,
+        rating: existing?.rating ?? 5,
+        ratingCount: existing?.ratingCount ?? 1
+    };
+
+    const res = editingId ? await updateProduct(editingId, data) : await addProduct(data);
+    busy(btn, false);
+    if (!res.success) {
+        err.textContent = res.error;
+        err.classList.remove('hidden');
+        return toast(res.error, 'bad');
+    }
+    if (editingId) Object.assign(existing, data);
+    else state.products.unshift(res.product);
+    toast(editingId ? `تم حفظ "${name}"` : `تم إضافة "${name}" وظهر في المتجر${data.active ? '' : ' (مخفي)'}`, 'ok');
+    closeDrawer('product');
+    renderVendorOptions(); renderProducts(); renderDashboard();
+};
+
+// =====================================================================
+// settings
+// =====================================================================
+const settingImages = {};
+let slides = [];
+let bannerImages = ['', '', ''];
+let brands = [];
+
+const markDirty = () => { state.settingsDirty = true; const d = $('#settingsDirty'); d.textContent = 'فيه تغييرات مش محفوظة'; d.classList.add('on'); };
+const clearDirty = () => { state.settingsDirty = false; const d = $('#settingsDirty'); d.textContent = 'كل التغييرات محفوظة'; d.classList.remove('on'); };
+$('#view-settings').addEventListener('input', markDirty);
+$('#view-settings').addEventListener('change', markDirty);
+
+const SIMPLE_FIELDS = {
+    instaName: 'set_instaName', instaNumber: 'set_instaNumber', instaNote: 'set_instaNote',
+    whatsapp: 'set_whatsapp', email: 'set_email', instagram: 'set_instagram', loginTitle: 'set_loginTitle',
+    heroBadge: 'hero_badge', heroTitle: 'hero_title', heroSubtitleAr: 'hero_subtitle_ar', heroSubtitleEn: 'hero_subtitle_en',
+    returnPolicyAr: 'set_returnPolicyAr', returnPolicyEn: 'set_returnPolicyEn'
+};
 
 async function loadSettings() {
-    try {
-        const cloud = await getSettingsFromFirestore();
-        if (cloud) {
-            localStorage.setItem('vora_settings', JSON.stringify(cloud));
-            if (cloud.shipping) localStorage.setItem('vora_shipping', JSON.stringify(cloud.shipping));
-            if (cloud.codGovernorates) localStorage.setItem('vora_cod_governorates', JSON.stringify(cloud.codGovernorates));
-        }
-    } catch (e) {
-        console.warn("Could not load settings from Firestore:", e);
-    }
-    const s = JSON.parse(localStorage.getItem('vora_settings')) || {};
-    if (s.instaName) document.getElementById('set_instaName').value = s.instaName;
-    if (s.instaNumber) document.getElementById('set_instaNumber').value = s.instaNumber;
-    if (s.instaNote) document.getElementById('set_instaNote').value = s.instaNote;
-    if (s.whatsapp) document.getElementById('set_whatsapp').value = s.whatsapp;
-    if (s.email) document.getElementById('set_email').value = s.email;
-    if (s.instagram) document.getElementById('set_instagram').value = s.instagram;
-    if (s.loginTitle) document.getElementById('set_loginTitle').value = s.loginTitle;
-    
-    if (s.heroBadge) document.getElementById('hero_badge').value = s.heroBadge;
-    if (s.heroTitle) document.getElementById('hero_title').value = s.heroTitle;
-    if (s.heroSubtitleAr) document.getElementById('hero_subtitle_ar').value = s.heroSubtitleAr;
-    if (s.heroSubtitleEn) document.getElementById('hero_subtitle_en').value = s.heroSubtitleEn;
-    if (s.returnPolicyAr) document.getElementById('set_returnPolicyAr').value = s.returnPolicyAr;
-    if (s.returnPolicyEn) document.getElementById('set_returnPolicyEn').value = s.returnPolicyEn;
-    if (s.heroImage) {
-        uploadedHeroImage = s.heroImage;
-        document.getElementById('heroPreviewImg').src = s.heroImage;
-        document.getElementById('heroImagePreview').classList.remove('hidden');
-        document.getElementById('heroUploadPlaceholder').innerHTML = '📁 تغيير الصورة';
-    }
-    
-    if (s.logo) {
-        uploadedLogo = s.logo;
-        document.getElementById('logoPreviewImg').src = s.logo;
-        document.getElementById('logoPreview').classList.remove('hidden');
-        document.getElementById('logoUploadPlaceholder').innerHTML = '📁 تغيير الشعار';
-    }
+    state.settingsLoaded = true;
+    await productsReady; // bundles editor lists products
+    const s = (await getSettingsFromFirestore({ fresh: true })) || {};
+    state.settings = s;
+    Object.entries(SIMPLE_FIELDS).forEach(([k, id]) => { $('#' + id).value = s[k] || ''; });
 
-    if (s.loginLogo) {
-        uploadedLoginLogo = s.loginLogo;
-        document.getElementById('loginLogoPreviewImg').src = s.loginLogo;
-        document.getElementById('loginLogoPreview').classList.remove('hidden');
-        document.getElementById('loginLogoUploadPlaceholder').innerHTML = '📁 تغيير الشعار';
-    }
-    
-    if (s.slideshowImages) slideshowImages = s.slideshowImages;
-    renderSlideshowAdmin();
-    
-    if (s.banners) {
-        s.banners.forEach((b, i) => {
-            if (b.image) uploadedBannerImages[i] = b.image;
-        });
-    }
-    renderBannersSettings();
-}
+    $$('[data-setting-image]').forEach(el => {
+        const key = el.dataset.settingImage;
+        settingImages[key] = createUploader(el, { value: isHttp(s[key]) ? s[key] : '', onChange: markDirty, label: 'اختر صورة' });
+    });
 
-function initShippingRates() {
-    const grid = document.getElementById('shippingRatesGrid');
-    const rates = JSON.parse(localStorage.getItem('vora_shipping')) || DEFAULT_SHIPPING;
-    grid.innerHTML = ALL_GOVERNORATES.map(gov => `
-        <div class="flex items-center gap-2 bg-stone-50 rounded-lg p-2">
-            <span class="text-xs text-stone-600 w-20 truncate">${gov}</span>
-            <input type="number" id="ship_${gov}" value="${rates[gov] || 0}" min="0" class="w-full px-2 py-1 border border-stone-300 rounded text-xs text-center">
-        </div>
-    `).join("");
-}
+    slides = (s.slideshowImages || []).filter(isHttp);
+    renderSlides();
 
-function initCodGrid() {
-    const grid = document.getElementById('codGrid');
-    const codGovs = JSON.parse(localStorage.getItem('vora_cod_governorates')) || ["القاهرة", "الجيزة", "الإسكندرية"];
-    grid.innerHTML = ALL_GOVERNORATES.map(gov => `
-        <label class="flex items-center gap-2 p-2 bg-stone-50 rounded-lg cursor-pointer hover:bg-amber-50 transition">
-            <input type="checkbox" id="cod_${gov}" value="${gov}" ${codGovs.includes(gov) ? 'checked' : ''} class="w-4 h-4 text-amber-600">
-            <span class="text-xs text-stone-600">${gov}</span>
-        </label>
-    `).join("");
-}
-
-function initCoupons() {
-    const s = JSON.parse(localStorage.getItem('vora_settings')) || {};
-    window._couponData = s.coupons || {};
-    renderCoupons();
-}
-
-function renderCoupons() {
-    const container = document.getElementById('couponsContainer');
-    if (!container) return;
-    const coupons = window._couponData || {};
-    const entries = Object.entries(coupons);
-    if (entries.length === 0) {
-        container.innerHTML = '<p class="text-xs text-stone-400 text-center py-4">' + t('noCoupons') + '</p>';
-        return;
-    }
-    container.innerHTML = entries.map(([code, discount], i) => `
-        <div class="flex items-center gap-2">
-            <input type="text" value="${code}" id="coupon_code_${i}" class="flex-1 px-3 py-2 border border-stone-300 rounded-lg text-sm text-center font-bold uppercase" placeholder="الكود" dir="ltr">
-            <input type="number" value="${discount}" id="coupon_discount_${i}" class="w-20 px-3 py-2 border border-stone-300 rounded-lg text-sm text-center" placeholder="%" min="0" max="100">
-            <span class="text-xs text-stone-400">%</span>
-            <button onclick="removeCoupon(${i})" class="text-red-500 hover:text-red-700 px-2">${Icon.close()}</button>
-        </div>
-    `).join('');
-}
-
-window.addCouponField = function() {
-    const coupons = window._couponData || {};
-    const key = 'NEWCODE' + (Object.keys(coupons).length + 1);
-    coupons[key] = 10;
-    window._couponData = coupons;
-    renderCoupons();
-};
-
-window.removeCoupon = function(index) {
-    const coupons = window._couponData || {};
-    const entries = Object.entries(coupons);
-    if (entries[index]) delete coupons[entries[index][0]];
-    window._couponData = coupons;
-    renderCoupons();
-};
-
-function initBundles() {
-    const s = JSON.parse(localStorage.getItem('vora_settings')) || {};
-    window._bundleData = s.bundles || [];
-    renderBundles();
-}
-
-function renderBundles() {
-    const container = document.getElementById('bundlesContainer');
-    if (!container) return;
-    const bundles = window._bundleData || [];
-    if (bundles.length === 0) {
-        container.innerHTML = '<p class="text-xs text-stone-400 text-center py-4">' + t('noBundles') + '</p>';
-        return;
-    }
-    container.innerHTML = bundles.map((b, i) => `
-        <div class="border border-stone-200 rounded-lg p-3 space-y-2">
-            <div class="flex items-center justify-between">
-                <span class="text-xs font-bold text-stone-700">${t('adminOfferLabel')} ${i + 1}</span>
-                <button onclick="removeBundle(${i})" class="text-red-500 hover:text-red-700 text-xs px-2">${Icon.close()} ${t('adminDeleteLabel')}</button>
+    const banners = (s.banners && s.banners.length ? s.banners : DEFAULT_BANNERS).slice(0, 3);
+    while (banners.length < 3) banners.push({ ...DEFAULT_BANNERS[banners.length] });
+    bannerImages = banners.map(b => isHttp(b.image) ? b.image : '');
+    $('#bannersEditor').innerHTML = banners.map((b, i) => `
+        <div class="sub-card">
+            <div class="sub-card-head">البانر ${i + 1}</div>
+            <div class="form-grid">
+                <div class="field span-2"><span>صورة الخلفية</span><div class="uploader wide" id="bannerImg${i}"></div></div>
+                <label class="field"><span>الوسم (Tag)</span><input type="text" id="bannerTag${i}" value="${esc(b.tag || '')}"></label>
+                <label class="field"><span>العنوان</span><input type="text" id="bannerTitle${i}" value="${esc(b.title || '')}"></label>
+                <label class="field"><span>النص الفرعي</span><input type="text" id="bannerSubtitle${i}" value="${esc(b.subtitle || '')}"></label>
+                <label class="field"><span>الرابط</span><input type="text" id="bannerLink${i}" dir="ltr" value="${esc(b.link || 'shop.html')}"></label>
+                <label class="field span-2"><span>CSS للوسم (اختياري)</span><input type="text" id="bannerTagStyle${i}" dir="ltr" value="${esc(b.tagStyle || '')}"></label>
             </div>
-            <div class="grid grid-cols-2 gap-2">
-                <input type="text" value="${b.name || ''}" id="bundle_name_${i}" class="px-3 py-2 border border-stone-300 rounded-lg text-sm" placeholder="اسم العرض (عربي)">
-                <input type="text" value="${b.nameEn || ''}" id="bundle_nameEn_${i}" class="px-3 py-2 border border-stone-300 rounded-lg text-sm" placeholder="Offer name (English)">
-            </div>
-            <div class="flex gap-2 mt-2">
-                <input type="number" value="${b.price || ''}" id="bundle_price_${i}" class="flex-1 px-3 py-2 border border-stone-300 rounded-lg text-sm" placeholder="السعر">
-            </div>
-            <div class="space-y-2 mt-2">
-            <input type="text" value="${(b.products || []).join(',')}" id="bundle_products_${i}" class="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm" placeholder="معرفات المنتجات (مفصولة بفواصل)">
-            <textarea id="bundle_desc_${i}" class="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm h-16 resize-none" placeholder="وصف العرض (عربي)">${b.description || ''}</textarea>
-            <textarea id="bundle_descEn_${i}" class="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm h-16 resize-none" placeholder="Offer description (English)">${b.descEn || ''}</textarea>
-        </div>
-    `).join('');
-}
+        </div>`).join('');
+    banners.forEach((b, i) => createUploader($('#bannerImg' + i), { value: bannerImages[i], label: 'اختر صورة', onChange: url => { bannerImages[i] = url; markDirty(); } }));
 
-window.addBundleField = function() {
-    const bundles = window._bundleData || [];
-    bundles.push({ name: '', nameEn: '', price: '', products: [], description: '', descEn: '' });
-    window._bundleData = bundles;
-    renderBundles();
-};
-
-window.removeBundle = function(index) {
-    const bundles = window._bundleData || [];
-    bundles.splice(index, 1);
-    window._bundleData = bundles;
-    renderBundles();
-};
-
-// Brand Images Management
-function initBrands() {
-    const s = JSON.parse(localStorage.getItem('vora_settings')) || {};
-    window._brandData = s.brands || [];
+    brands = (s.brands || []).map(b => ({ name: b.name || '', image: isHttp(b.image) ? b.image : '' }));
     renderBrands();
+
+    const rates = { ...DEFAULT_SHIPPING, ...(s.shipping || {}) };
+    $('#shippingGrid').innerHTML = GOVERNORATES.map(g => `<div class="gov"><span title="${esc(g)}">${esc(g)}</span><input type="number" min="0" data-ship="${esc(g)}" value="${esc(rates[g] ?? 0)}"></div>`).join('');
+    const cod = Array.isArray(s.codGovernorates) ? s.codGovernorates : ["القاهرة", "الجيزة", "الإسكندرية"];
+    $('#codGrid').innerHTML = GOVERNORATES.map(g => `<label class="gov"><input type="checkbox" data-cod="${esc(g)}" ${cod.includes(g) ? 'checked' : ''}><span>${esc(g)}</span></label>`).join('');
+
+    renderCoupons(Object.entries(s.coupons || {}));
+    renderBundles(s.bundles || []);
+    clearDirty();
 }
+
+function renderSlides() {
+    $('#slideshowThumbs').innerHTML = slides.map((u, i) => `<div class="t"><img src="${esc(u)}"><button class="rm" data-rm-slide="${i}">${ICON.x}</button><span class="n">${i + 1}</span></div>`).join('')
+        + (slides.length < 5 ? `<label class="add">${ICON.upload}<span>إضافة صورة</span><input type="file" accept="image/*" multiple hidden id="slideInput"></label>` : '');
+    const inp = $('#slideInput');
+    if (inp) inp.onchange = async () => {
+        const files = [...inp.files].slice(0, 5 - slides.length);
+        inp.value = '';
+        for (const f of files) {
+            const job = uploadImageToStorage(f);
+            pendingUploads.add(job);
+            toast('جاري رفع الصورة...');
+            try { slides.push(await job); markDirty(); }
+            catch (e) { toast(explainError(e), 'bad'); }
+            finally { pendingUploads.delete(job); }
+            renderSlides();
+        }
+    };
+}
+$('#slideshowThumbs').addEventListener('click', e => { const b = e.target.closest('[data-rm-slide]'); if (b) { slides.splice(+b.dataset.rmSlide, 1); markDirty(); renderSlides(); } });
 
 function renderBrands() {
-    const container = document.getElementById('brandsContainer');
-    if (!container) return;
-    const brands = window._brandData || [];
-    if (brands.length === 0) {
-        container.innerHTML = '<p class="text-xs text-stone-400 text-center py-4">' + t('noBrands') + '</p>';
-        return;
-    }
-    container.innerHTML = brands.map((b, i) => `
-        <div class="border border-stone-200 rounded-lg p-3 space-y-2">
-            <div class="flex items-center justify-between">
-                <span class="text-xs font-bold text-stone-700">${t('adminBrandLabel')} ${i + 1}</span>
-                <button onclick="removeBrand(${i})" class="text-red-500 hover:text-red-700 text-xs px-2">${Icon.close()} ${t('adminDeleteLabel')}</button>
+    $('#brandsEditor').innerHTML = brands.length ? brands.map((b, i) => `
+        <div class="sub-card">
+            <div class="sub-card-head"><span>ماركة ${i + 1}</span><button class="icon-btn danger" data-rm-brand="${i}">${ICON.trash}</button></div>
+            <div class="form-grid">
+                <label class="field"><span>الاسم</span><input type="text" data-brand-name="${i}" value="${esc(b.name)}" placeholder="Dior"></label>
+                <div class="field"><span>الشعار</span><div class="uploader" id="brandImg${i}"></div></div>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input type="text" value="${b.name || ''}" id="brand_name_${i}" class="px-3 py-2 border border-stone-300 rounded-lg text-sm" placeholder="اسم البراند (مثال: Dior)">
-                <div class="flex items-center gap-2">
-                    <input type="file" accept="image/*" class="hidden" id="brand_file_${i}" onchange="previewBrandImage(${i}, this)">
-                    <button onclick="document.getElementById('brand_file_${i}').click()" class="px-3 py-2 border border-stone-300 rounded-lg text-sm text-stone-500 hover:text-amber-600 hover:border-amber-500 transition">${Icon.image()} اختيار صورة</button>
-                    ${b.image ? `<img src="${b.image}" class="w-10 h-10 rounded object-cover border">` : ''}
-                    <input type="hidden" id="brand_image_${i}" value="${b.image || ''}">
-                </div>
-            </div>
-        </div>
-    `).join('');
+        </div>`).join('') : '<div class="empty">مفيش ماركات مضافة</div>';
+    brands.forEach((b, i) => createUploader($('#brandImg' + i), { value: b.image, label: 'اختر شعار', onChange: url => { brands[i].image = url; markDirty(); } }));
 }
+$('#brandsEditor').addEventListener('input', e => { const n = e.target.dataset.brandName; if (n !== undefined) brands[+n].name = e.target.value; });
+$('#brandsEditor').addEventListener('click', e => { const b = e.target.closest('[data-rm-brand]'); if (b) { brands.splice(+b.dataset.rmBrand, 1); markDirty(); renderBrands(); } });
+$('#addBrandBtn').onclick = () => { brands.push({ name: '', image: '' }); markDirty(); renderBrands(); };
 
-window.previewBrandImage = function(index, input) {
-    const file = input.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = function(e) {
-        const dataUrl = e.target.result;
-        const brands = window._brandData || [];
-        while (brands.length <= index) brands.push({ name: '', image: '' });
-        brands[index].image = dataUrl;
-        window._brandData = brands;
-        renderBrands();
-    };
-    reader.readAsDataURL(file);
-    uploadImageToStorage(file).then(url => {
-        document.getElementById('brand_image_' + index).value = url;
-        const brands = window._brandData || [];
-        if (brands[index]) brands[index].image = url;
-        window._brandData = brands;
-        renderBrands();
-    }).catch(() => {
-        showMessage(t('adminBrandUploadFailed'));
-    });
-};
+function renderCoupons(entries) {
+    $('#couponsEditor').innerHTML = entries.length ? entries.map(([code, d]) => `
+        <div class="coupon-row">
+            <input type="text" class="c-code" dir="ltr" value="${esc(code)}" placeholder="VORA10" style="text-transform:uppercase;font-weight:700">
+            <input type="number" class="c-pct" min="1" max="100" value="${esc(d)}" placeholder="%">
+            <button class="icon-btn danger" data-rm-coupon>${ICON.trash}</button>
+        </div>`).join('') : '<div class="empty">مفيش كوبونات</div>';
+}
+const readCoupons = () => $$('#couponsEditor .coupon-row').map(r => [$('.c-code', r).value.trim().toUpperCase(), num($('.c-pct', r).value)]);
+$('#couponsEditor').addEventListener('click', e => { const b = e.target.closest('[data-rm-coupon]'); if (b) { b.closest('.coupon-row').remove(); markDirty(); if (!readCoupons().length) renderCoupons([]); } });
+$('#addCouponBtn').onclick = () => { const c = readCoupons(); c.push(['VORA' + (c.length + 1) * 10, 10]); renderCoupons(c); markDirty(); };
 
-window.addBrandField = function() {
-    const brands = window._brandData || [];
-    brands.push({ name: '', image: '' });
-    window._brandData = brands;
-    renderBrands();
-};
+function renderBundles(list) {
+    $('#bundlesEditor').innerHTML = list.length ? list.map((b, i) => `
+        <div class="sub-card bundle">
+            <div class="sub-card-head"><span>عرض ${i + 1}</span><button class="icon-btn danger" data-rm-bundle>${ICON.trash}</button></div>
+            <div class="form-grid">
+                <label class="field"><span>الاسم (عربي)</span><input type="text" class="b-name" value="${esc(b.name || '')}"></label>
+                <label class="field"><span>Name (English)</span><input type="text" class="b-name-en" dir="ltr" value="${esc(b.nameEn || '')}"></label>
+                <label class="field"><span>السعر</span><input type="number" class="b-price" min="0" value="${esc(b.price || '')}"></label>
+                <label class="field"><span>المنتجات</span><select class="b-products" multiple size="4">${state.products.map(p => `<option value="${esc(p.id)}" ${(b.products || []).includes(p.id) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+                <label class="field"><span>الوصف (عربي)</span><textarea class="b-desc" rows="2">${esc(b.description || '')}</textarea></label>
+                <label class="field"><span>Description (English)</span><textarea class="b-desc-en" rows="2" dir="ltr">${esc(b.descEn || '')}</textarea></label>
+            </div>
+        </div>`).join('') : '<div class="empty">مفيش عروض مجمعة</div>';
+    $$('#bundlesEditor .b-products').forEach(s => { s.style.height = 'auto'; });
+}
+const readBundles = () => $$('#bundlesEditor .bundle').map(c => ({
+    name: $('.b-name', c).value.trim(), nameEn: $('.b-name-en', c).value.trim(), price: num($('.b-price', c).value),
+    products: [...$('.b-products', c).selectedOptions].map(o => o.value),
+    description: $('.b-desc', c).value.trim(), descEn: $('.b-desc-en', c).value.trim()
+}));
+$('#bundlesEditor').addEventListener('click', e => { const b = e.target.closest('[data-rm-bundle]'); if (b) { b.closest('.bundle').remove(); markDirty(); if (!$$('#bundlesEditor .bundle').length) renderBundles([]); } });
+$('#addBundleBtn').onclick = () => { const l = readBundles(); l.push({ name: '', nameEn: '', price: '', products: [], description: '', descEn: '' }); renderBundles(l); markDirty(); };
 
-window.removeBrand = function(index) {
-    const brands = window._brandData || [];
-    brands.splice(index, 1);
-    window._brandData = brands;
-    renderBrands();
-};
+$('#codAll').onclick = () => { $$('[data-cod]').forEach(c => c.checked = true); markDirty(); };
+$('#codNone').onclick = () => { $$('[data-cod]').forEach(c => c.checked = false); markDirty(); };
 
-window.saveSettings = async function() {
-    const settings = {
-        instaName: document.getElementById('set_instaName').value.trim(),
-        instaNumber: document.getElementById('set_instaNumber').value.trim(),
-        instaNote: document.getElementById('set_instaNote').value.trim(),
-        whatsapp: document.getElementById('set_whatsapp').value.trim(),
-        email: document.getElementById('set_email').value.trim(),
-        instagram: document.getElementById('set_instagram').value.trim(),
-        loginTitle: document.getElementById('set_loginTitle').value.trim(),
-        heroBadge: document.getElementById('hero_badge').value.trim(),
-        heroTitle: document.getElementById('hero_title').value.trim(),
-        heroSubtitleAr: document.getElementById('hero_subtitle_ar').value.trim(),
-        heroSubtitleEn: document.getElementById('hero_subtitle_en').value.trim(),
-        heroImage: (uploadedHeroImage && uploadedHeroImage.startsWith('data:')) ? '' : uploadedHeroImage,
-        logo: (uploadedLogo && uploadedLogo.startsWith('data:')) ? '' : uploadedLogo,
-        loginLogo: (uploadedLoginLogo && uploadedLoginLogo.startsWith('data:')) ? '' : uploadedLoginLogo,
-        returnPolicyAr: document.getElementById('set_returnPolicyAr').value.trim(),
-        returnPolicyEn: document.getElementById('set_returnPolicyEn').value.trim(),
-        slideshowImages: slideshowImages.filter(img => img && img.startsWith && !img.startsWith('data:')),
-        banners: [0,1,2].map(i => ({
-            image: (uploadedBannerImages[i] && uploadedBannerImages[i].startsWith('data:')) ? '' : (uploadedBannerImages[i] || ''),
-            tag: document.getElementById(`bannerTag${i}`)?.value.trim() || '',
-            title: document.getElementById(`bannerTitle${i}`)?.value.trim() || '',
-            subtitle: document.getElementById(`bannerSubtitle${i}`)?.value.trim() || '',
-            link: document.getElementById(`bannerLink${i}`)?.value.trim() || 'shop.html',
-            tagStyle: document.getElementById(`bannerTagStyle${i}`)?.value.trim() || ''
-        }))
-    };
-
-    // Collect coupons
-    const couponInputs = document.querySelectorAll('#couponsContainer input');
+$('#saveSettingsBtn').onclick = async () => {
+    const btn = $('#saveSettingsBtn');
+    busy(btn, true);
+    await waitUploads();
+    const s = { ...state.settings };
+    Object.entries(SIMPLE_FIELDS).forEach(([k, id]) => { s[k] = $('#' + id).value.trim(); });
+    Object.entries(settingImages).forEach(([k, u]) => { s[k] = u.get(); });
+    s.slideshowImages = slides.filter(isHttp);
+    s.banners = [0, 1, 2].map(i => ({
+        image: bannerImages[i] || '',
+        tag: $('#bannerTag' + i).value.trim(), title: $('#bannerTitle' + i).value.trim(),
+        subtitle: $('#bannerSubtitle' + i).value.trim(), link: $('#bannerLink' + i).value.trim() || 'shop.html',
+        tagStyle: $('#bannerTagStyle' + i).value.trim()
+    }));
+    s.brands = brands.filter(b => b.name.trim()).map(b => ({ name: b.name.trim(), image: b.image || '' }));
     const coupons = {};
-    for (let i = 0; i < couponInputs.length; i += 2) {
-        const code = couponInputs[i].value.trim().toUpperCase();
-        const disc = parseFloat(couponInputs[i+1].value) || 0;
-        if (code && disc > 0) coupons[code] = disc;
-    }
-    settings.coupons = coupons;
+    readCoupons().forEach(([c, d]) => { if (c && d > 0) coupons[c] = Math.min(100, d); });
+    s.coupons = coupons;
+    s.bundles = readBundles().filter(b => b.name && b.price > 0);
+    s.shipping = {};
+    $$('[data-ship]').forEach(i => { s.shipping[i.dataset.ship] = Math.max(0, parseInt(i.value, 10) || 0); });
+    s.codGovernorates = $$('[data-cod]:checked').map(c => c.dataset.cod);
 
-    // Collect bundles
-    const bundleNames = document.querySelectorAll('[id^="bundle_name_"]');
-    const bundles = [];
-    bundleNames.forEach((el, i) => {
-        const name = el.value.trim();
-        const nameEn = document.getElementById(`bundle_nameEn_${i}`)?.value.trim() || '';
-        const price = parseFloat(document.getElementById(`bundle_price_${i}`)?.value) || 0;
-        const productsStr = document.getElementById(`bundle_products_${i}`)?.value || '';
-        const description = document.getElementById(`bundle_desc_${i}`)?.value.trim() || '';
-        const descEn = document.getElementById(`bundle_descEn_${i}`)?.value.trim() || '';
-        if (name && price > 0) {
-            const products = productsStr.split(',').map(s => s.trim()).filter(Boolean);
-            bundles.push({ name, nameEn, price, products, description, descEn });
-        }
-    });
-    settings.bundles = bundles;
-
-    // Collect brands
-    const brandNames = document.querySelectorAll('[id^="brand_name_"]');
-    const brands = [];
-    brandNames.forEach((el, i) => {
-        const name = el.value.trim();
-        const image = document.getElementById(`brand_image_${i}`)?.value || '';
-        if (name) {
-            brands.push({ name, image });
-        }
-    });
-    settings.brands = brands.map(b => ({ ...b, image: (b.image && b.image.startsWith('data:')) ? '' : b.image }));
-
-    localStorage.setItem('vora_settings', JSON.stringify(settings));
-    const shipping = {};
-    ALL_GOVERNORATES.forEach(gov => {
-        const val = parseInt(document.getElementById(`ship_${gov}`).value);
-        if (!isNaN(val) && val > 0) shipping[gov] = val;
-    });
-    localStorage.setItem('vora_shipping', JSON.stringify(Object.keys(shipping).length > 0 ? shipping : DEFAULT_SHIPPING));
-    const codGovs = [];
-    ALL_GOVERNORATES.forEach(gov => {
-        const cb = document.getElementById(`cod_${gov}`);
-        if (cb && cb.checked) codGovs.push(gov);
-    });
-    localStorage.setItem('vora_cod_governorates', JSON.stringify(codGovs));
-
-    try {
-        await saveSettingsToFirestore({
-            ...settings,
-            shipping,
-            codGovernorates: codGovs,
-            updatedAt: new Date().toISOString()
-        });
-    } catch (e) {
-        console.warn("Could not save settings to Firestore:", e);
-    }
-
-    showMessage(t('adminSettingsSaved'));
+    const res = await saveSettingsToFirestore(s);
+    busy(btn, false);
+    if (!res.success) return toast(res.error, 'bad');
+    state.settings = s;
+    clearDirty();
+    toast('تم حفظ الإعدادات وظهرت في المتجر', 'ok');
 };
 
-window.downloadBackup = function() {
-    const products = JSON.parse(localStorage.getItem('vora_products')) || [];
-    const settings = JSON.parse(localStorage.getItem('vora_settings')) || {};
-    const data = {
-        products: products,
-        settings: settings
-    };
-    const jsContent = `// VORA Fallback Data - Exported on ${new Date().toLocaleDateString('en-US')}
-window.__FALLBACK_PRODUCTS = ${JSON.stringify(products, null, 2)};
+// settings nav highlight
+$('#settingsNav').addEventListener('click', e => {
+    const a = e.target.closest('a');
+    if (!a) return;
+    e.preventDefault();
+    $(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $$('#settingsNav a').forEach(x => x.classList.toggle('active', x === a));
+});
 
-window.__FALLBACK_SETTINGS = ${JSON.stringify(settings, null, 2)};
-`;
-    const blob = new Blob([jsContent], { type: 'application/javascript' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'fallback-data.js';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    showMessage(t('adminBackupDownloaded'));
+$('#backupBtn').onclick = async () => {
+    const btn = $('#backupBtn');
+    busy(btn, true);
+    const products = await getProducts({ includeHidden: true, fresh: true });
+    const settings = await getSettingsFromFirestore({ fresh: true });
+    busy(btn, false);
+    download(`vora-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ exportedAt: new Date().toISOString(), products, settings }, null, 2), 'application/json');
+    toast(`تم تحميل نسخة فيها ${products.length} منتج`, 'ok');
 };
 
-window.hideMessage = hideMessage;
+// =====================================================================
+// boot
+// =====================================================================
+window.addEventListener('hashchange', () => { if (started) go(location.hash.slice(1)); });
+checkAccess();
