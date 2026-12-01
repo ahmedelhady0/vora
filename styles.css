@@ -1366,3 +1366,16 @@ input[type="number"] {
     z-index: 2;
 }
 
+
+/* Phones: 16px inputs stop iOS Safari from zooming the page on focus */
+@media (max-width: 640px) {
+    input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; }
+}
+
+/* Mobile menu: respect .hidden (admin link only for admins) */
+#mobileMenu .hidden { display: none !important; }
+/* Show logout only when signed in; show sign-in / sign-up only when signed out */
+#mobileMenu [data-i18n="menuLogout"] { display: none !important; }
+html.vora-logged-in #mobileMenu [data-i18n="menuLogout"] { display: flex !important; }
+html.vora-logged-in #mobileMenu [data-i18n="menuSignIn"],
+html.vora-logged-in #mobileMenu [data-i18n="menuCreateAccount"] { display: none !important; }

@@ -11,7 +11,7 @@ let allProds = [];
 let selectedVariant = null;
 
 function formatPrice(price) {
-    return `LE ${Number(price).toFixed(2).replace(/\d(?=(\d{3})+\.)/g, '$&,')}`;
+    return `${Math.round(Number(price) || 0).toLocaleString('en-US')} ${t('currency')}`;
 }
 function priceNum(price) {
     return Math.round(Number(price) * 100);
@@ -341,7 +341,7 @@ function injectProductJsonLd(p) {
             url: window.location.href,
             priceCurrency: 'EGP',
             price: parseFloat(p.price) || 0,
-            availability: (p.stock || 50) > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock'
+            availability: (p.stock === undefined || p.stock === '' || Number(p.stock) > 0) ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock'
         }
     }, null, 2);
     document.head.appendChild(script);
@@ -351,8 +351,9 @@ function renderRelated() {
     const container = document.getElementById('relatedProducts');
     if (!container || !product) return;
     const related = allProds.filter(p => p.id !== product.id && (p.category === product.category || p.brand === product.brand || (p.gender && p.gender === product.gender) || (p.vendor && p.vendor === product.vendor))).slice(0, 8);
-    if (related.length === 0) { container.parentElement.style.display = 'none'; return; }
-    container.parentElement.style.display = 'block';
+    const section = container.closest('section') || container.parentElement;
+    if (related.length === 0) { section.style.display = 'none'; return; }
+    section.style.display = '';
     related.forEach((prod, i) => container.appendChild(buildCard(prod, i)));
 }
 
@@ -361,8 +362,9 @@ function renderRecentlyViewed() {
     if (!container) return;
     const ids = JSON.parse(localStorage.getItem('vora_recently_viewed')) || [];
     const items = ids.map(id => allProds.find(p => p.id === id)).filter(Boolean).filter(p => p.id !== product?.id);
-    if (items.length === 0) { container.parentElement.style.display = 'none'; return; }
-    container.parentElement.style.display = 'block';
+    const section = container.closest('section') || container.parentElement;
+    if (items.length === 0) { section.style.display = 'none'; return; }
+    section.style.display = '';
     items.slice(0, 8).forEach((prod, i) => container.appendChild(buildCard(prod, i)));
 }
 
@@ -485,7 +487,8 @@ function updatePriceDisplay() {
     const p = product;
     const activePrice = getActivePrice();
     const priceEl = document.getElementById('productPrice');
-    if (p.discount && p.originalPrice) {
+    // The old (pre-discount) price belongs to the base product, not to a variant
+    if (p.discount && p.originalPrice && !selectedVariant && Number(p.originalPrice) > Number(activePrice)) {
         priceEl.innerHTML = `
             <div class="price price--medium price--on-sale">
                 <dl>
@@ -629,15 +632,32 @@ window.navigateTo = function(url) { closeMobileMenu(); setTimeout(() => { window
 window.logout = function() { localStorage.removeItem('vora_user'); window.location.href = 'home.html'; };
 
 window.showMessage = function(msg) {
+    const isSuccess = (m => { const s = String(m || ''); return s.includes('✓') || s.includes('✅') || s.includes('20 6 9 17 4 12') || (!!t('success') && s.includes(t('success'))) || (!s.includes('⚠') && !s.includes('❌') && /تم |تمت |Added|added/.test(s)); })(msg);
+    // Short success notices → toast (same as home/shop); errors stay in the dialog so they're read
+    if (isSuccess) {
+        let container = document.getElementById('toastContainer');
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'toastContainer';
+            container.className = 'toast-container';
+            document.body.appendChild(container);
+        }
+        const toast = document.createElement('div');
+        toast.className = 'toast-item';
+        toast.innerHTML = `<div class="toast-icon success">✓</div><div class="toast-text">${msg}</div>`;
+        container.appendChild(toast);
+        requestAnimationFrame(() => toast.classList.add('show'));
+        setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 400); }, 2800);
+        return;
+    }
     const box = document.getElementById('messageBox');
     const text = document.getElementById('messageText');
     const iconEl = document.getElementById('messageIcon');
     if (box && text) {
         text.innerHTML = msg;
         if (iconEl) {
-            const isSuccess = msg.includes(t('success')) || msg.includes('✅');
-            iconEl.innerHTML = isSuccess ? Icon.check() : Icon.warning();
-            iconEl.className = 'flex justify-center text-4xl mb-2 ' + (isSuccess ? 'text-green-600' : 'text-red-500');
+            iconEl.innerHTML = Icon.warning();
+            iconEl.className = 'flex justify-center text-4xl mb-2 text-red-500';
         }
         box.classList.remove('hidden');
     }

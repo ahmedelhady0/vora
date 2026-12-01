@@ -42,7 +42,7 @@
     <script src="translations.js" charset="utf-8"></script>
     <script type="module" src="icons.js"></script>
 </head>
-<body class="bg-white" style="display:flex;flex-direction:column;height:100vh;margin:0;">
+<body class="bg-white" style="display:flex;flex-direction:column;height:100vh;height:100dvh;margin:0;">
 
     <!-- Page Loader -->
     <div id="pageLoader" style="position:absolute;inset:0;z-index:99999;">
@@ -287,13 +287,30 @@
             white-space: nowrap;
         }
         .category-pill:hover {
-            border-color: #d97706;
-            color: #d97706;
+            border-color: var(--primary);
+            color: var(--primary);
         }
         .category-pill.active {
-            background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
             border-color: transparent;
             color: white;
+        }
+        /* Compact filter bar on phones so products get most of the screen */
+        @media (max-width: 640px) {
+            #filterWrapper { padding: 0 12px !important; }
+            #filterToolbar > div { padding: 10px 12px !important; border-radius: 14px; }
+            #filterToolbar > div > * + * { margin-top: 6px !important; }
+            #filterToolbar > div > div { gap: 8px !important; }
+            #categoryPills { flex-wrap: nowrap !important; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin: 0 -12px; padding: 2px 12px; }
+            #categoryPills::-webkit-scrollbar { display: none; }
+            #categoryPills .category-pill { padding: 6px 14px; font-size: 13px; flex-shrink: 0; }
+            #filterToolbar .sm\:flex-row { flex-direction: row !important; flex-wrap: wrap; gap: 6px !important; align-items: center; }
+            #filterToolbar .sm\:flex-row > div { flex: 1 1 100%; min-width: 0; gap: 6px !important; }
+            #minPrice, #maxPrice { width: 0 !important; flex: 1 1 0; min-width: 0; padding: 6px 10px !important; }
+            #sortSelect { flex: 1; min-width: 0; padding: 6px 10px !important; }
+            #filterToolbar .sm\:flex-row > button { padding: 6px 12px !important; font-size: 12px; }
+            #resultsCount { font-size: 12px; margin-top: 4px !important; }
+            #filterToolbar input, #filterToolbar select { font-size: 16px; } /* stops iOS zoom on focus */
         }
         .category-section-title {
             font-family: 'Playfair Display', serif;
@@ -347,7 +364,6 @@
                     <ul class="space-y-1.5 text-xs">
                         <li><a href="home.html" class="hover:text-[var(--primary)] transition" data-i18n="navHome"></a></li>
                         <li><a href="shop.html" class="hover:text-[var(--primary)] transition" data-i18n="navShop"></a></li>
-                        <li><a href="admin.html" class="hover:text-[var(--primary)] transition" data-i18n="navAdmin"></a></li>
                         <li><a href="return-policy.html" class="hover:text-[var(--primary)] transition" id="footerReturnPolicy" data-i18n="returnPolicy"></a></li>
                         <li><a href="tracking.html" class="hover:text-[var(--primary)] transition" data-i18n="footerTrack"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16 2 16M18 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M10 10 h4 v4 h-4 z"/></svg></a></li>
                         <li><a href="account.html" class="hover:text-[var(--primary)] transition" data-i18n="footerAccount"><svg class="w-4 h-4 inline-block align-middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></a></li>

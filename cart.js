@@ -1,5 +1,4 @@
 ﻿// cart.js
-import { placeOrder } from "./sheets-service.js";
 import { showMessage, hideMessage } from "./firebase-config.js";
 import { escapeHTML } from "./security-utils.js";
 
@@ -89,57 +88,11 @@ function calculateTotal(cart) {
 }
 
 // إرسال الطلب لجوجل شيت
-window.submitOrder = async function() {
-    const name = document.getElementById('customerName').value.trim();
-    const phone = document.getElementById('customerPhone').value.trim();
-    const address = document.getElementById('customerAddress').value.trim();
-    const email = document.getElementById('customerEmail').value.trim();
-
-    if (!name || !phone || !address || !email) {
-        return showMessage(t('checkoutRequired'));
-    }
-
+// Orders are placed from checkout.html (shipping, governorate, payment method, coupons).
+window.submitOrder = function() {
     const cart = JSON.parse(localStorage.getItem('vora_cart')) || [];
     if (cart.length === 0) return;
-
-    const itemsSummary = cart.map(item => `${item.name} (${item.qty} ${t('pieces')})`).join(' + ');
-    const totalAmount = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
-
-    const orderData = {
-        orderId: 'VORA-' + Date.now(),
-        userEmail: email,
-        customerName: name,
-        customerPhone: phone,
-        customerAddress: address,
-        governorate: '',
-        paymentMethod: 'cod',
-        items: itemsSummary,
-        itemDetails: JSON.stringify(cart),
-        total: Math.round(totalAmount),
-        subtotal: Math.round(totalAmount),
-        shippingCost: 0,
-        discount: '',
-        status: 'قيد المراجعة',
-        orderDate: new Date().toISOString(),
-        date: new Date().toLocaleString('ar-EG')
-    };
-
-    showMessage(t('checkoutProcessing'));
-
-    try {
-        const response = await placeOrder(orderData);
-        if (response.success) {
-            localStorage.removeItem('vora_cart');
-            showMessage(t('orderSuccess'));
-            setTimeout(() => {
-                window.location.href = "home.html";
-            }, 2500);
-        } else {
-            showMessage(`${t('orderFailed')}: ${response.error}`);
-        }
-    } catch (err) {
-        showMessage(t('orderError'));
-    }
+    window.location.href = 'checkout.html';
 };
 
 window.hideMessage = hideMessage;

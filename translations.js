@@ -198,6 +198,7 @@
         footerQuickLinks: 'روابط سريعة',
         footerContact: 'تواصل معنا',
         footerRights: 'جميع الحقوق محفوظة',
+        cartShippingNext: 'يُحسب حسب المحافظة في الخطوة التالية',
         footerSubscribe: 'اشترك في النشرة البريدية',
         footerSubtitle: 'احصل على عروض حصرية وتنبيهات بأحدث العطور أولاً',
         footerEmail: 'بريدك الإلكتروني',
@@ -393,6 +394,8 @@
         prodCartEmpty: 'السلة فارغة. أضف منتجات أولاً',
         // WhatsApp inquiry
         whatsappInquiry: 'مرحباً! أود الاستفسار عن',
+        whatsappInquiryBtn: 'استفسر عبر واتساب',
+        prodReviewSubmitBtn: 'إرسال التقييم',
         // Cart drawer
         cartYourSelection: 'عطورك المختارة',
         cartCheckoutBtn: 'إتمام الطلب',
@@ -656,6 +659,7 @@
         footerQuickLinks: 'Quick Links',
         footerContact: 'Contact Us',
         footerRights: 'All rights reserved',
+        cartShippingNext: 'Calculated by governorate at checkout',
         footerSubscribe: 'Subscribe to Newsletter',
         footerSubtitle: 'Get exclusive offers and alerts on the latest perfumes first',
         footerEmail: 'Your Email',
@@ -847,6 +851,8 @@
         prodCartEmpty: 'Cart is empty. Add products first.',
         // WhatsApp inquiry
         whatsappInquiry: 'Hello! I would like to inquire about',
+        whatsappInquiryBtn: 'Ask on WhatsApp',
+        prodReviewSubmitBtn: 'Submit review',
         // Cart drawer
         cartYourSelection: 'Your selection',
         cartCheckoutBtn: 'Checkout',
@@ -988,3 +994,6 @@ window.setLang = setLang;
 window.getLang = getLang;
 window.toggleLang = toggleLang;
 window.applyTranslations = applyTranslations;
+
+// Mark the page when a customer is signed in (used by the mobile menu)
+try { if (JSON.parse(localStorage.getItem('vora_user'))) document.documentElement.classList.add('vora-logged-in'); } catch (e) { /* ignore */ }

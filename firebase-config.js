@@ -26,7 +26,8 @@ export { signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, on
 function setMessageIcon(text) {
     const iconEl = document.getElementById('messageIcon');
     if (!iconEl) return;
-    const isSuccess = text.includes('✅') || text.includes('✓');
+    const t = String(text || '');
+    const isSuccess = t.includes('✅') || t.includes('✓') || t.includes('20 6 9 17 4 12') /* check icon */ || (!t.includes('⚠') && !t.includes('❌') && /تم |تمت |Added|added|success|Success/.test(t));
     const iconSvg = isSuccess ? Icon.check() : Icon.warning();
     iconEl.innerHTML = iconSvg;
     iconEl.className = 'flex justify-center text-4xl mb-2 ' + (isSuccess ? 'text-green-500' : 'text-red-500');

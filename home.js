@@ -137,7 +137,7 @@ window.showMessage = function(msg) {
     if (!container) return;
     const toast = document.createElement('div');
     toast.className = 'toast-item';
-    const isSuccess = msg.includes('✓') || msg.includes('✅') || msg.includes(t('success'));
+    const isSuccess = (m => { const s = String(m || ''); return s.includes('✓') || s.includes('✅') || s.includes('20 6 9 17 4 12') || (!!t('success') && s.includes(t('success'))) || (!s.includes('⚠') && !s.includes('❌') && /تم |تمت |Added|added/.test(s)); })(msg);
     const icon = isSuccess ? 'success' : 'warning';
     toast.innerHTML = `<div class="toast-icon ${icon}">${isSuccess ? '✓' : '!'}</div><div class="toast-text">${msg}</div>`;
     container.appendChild(toast);
